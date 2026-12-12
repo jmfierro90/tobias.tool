@@ -1,0 +1,1340 @@
+import React, {
+  Component,
+  useEffect,
+  useMemo,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Clapperboard,
+  Code2,
+  Download,
+  FolderOpen,
+  GitBranch,
+  KeyRound,
+  LibraryBig,
+  LoaderCircle,
+  LogIn,
+  Play,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import './styles.css';
+import './flow.css';
+import './chatgpt.css';
+import './settings.css';
+import './status.css';
+import './recovery.css';
+import './provider-feedback.css';
+import './brand.css';
+import './library.css';
+import './repository-picker.css';
+import './visual-fixes.css';
+import './dashboard.css';
+type Provider = {
+  id: string;
+  name: string;
+  company: string;
+  description: string;
+  auth: 'oauth' | 'api-key';
+  keyUrl: string;
+  docsUrl: string;
+  defaultModel: string;
+  connected: boolean;
+  source?: 'environment' | 'vault' | null;
+};
+type ChatGPTState = { connected: boolean; sharing: boolean; email?: string; name?: string };
+type RemovedProvider = { ok: true; id: string; connected: false; source: null };
+type Scene = {
+  id: string;
+  title: string;
+  description: string;
+  durationMs: number;
+  actions: unknown[];
+};
+type Storyboard = {
+  creativeConcept: string;
+  objective: string;
+  targetAudience: string;
+  targetDurationSeconds: number;
+  scenes: Scene[];
+};
+type Run = {
+  id: string;
+  stage: string;
+  message: string;
+  startedAt?: string;
+  updatedAt?: string;
+  error?: string;
+  storyboard?: Storyboard;
+  manifest?: { assets: Array<{ title: string; description: string }> };
+  events: Array<{ stage: string; message: string; timestamp: string }>;
+};
+type Composition = {
+  id: string;
+  stage: string;
+  message: string;
+  startedAt: string;
+  updatedAt: string;
+  parentId?: string;
+  revisionPrompt?: string;
+  input: { url: string; repo: string; provider: string; targetDurationSeconds: number };
+};
+type GitHubRepository = {
+  nameWithOwner: string;
+  url: string;
+  isPrivate: boolean;
+  description?: string;
+};
+type GitHubState = {
+  configured: boolean;
+  connected: boolean;
+  login?: string;
+  name?: string;
+  avatarUrl?: string;
+  repositorySelection?: 'all' | 'selected';
+};
+const client = new QueryClient(),
+  active = new Set([
+    'VALIDATING_INPUT',
+    'ANALYZING_REPOSITORY',
+    'EXPLORING_APPLICATION',
+    'GENERATING_STORYBOARD',
+    'CAPTURING',
+    'RENDERING',
+    'VALIDATING_OUTPUT',
+  ]);
+function App() {
+  const qc = useQueryClient(),
+    { data: providers = [] } = useQuery<Provider[]>({
+      queryKey: ['providers'],
+      queryFn: () => json('/api/providers'),
+      refetchOnWindowFocus: 'always',
+      refetchInterval: 2000,
+    }),
+    { data: config } = useQuery<{ workspace: string }>({
+      queryKey: ['config'],
+      queryFn: () => json('/api/config'),
+    }),
+    { data: chatgpt = { connected: false, sharing: false } } = useQuery<ChatGPTState>({
+      queryKey: ['chatgpt'],
+      queryFn: () => json('/api/chatgpt/status'),
+      refetchOnWindowFocus: 'always',
+      refetchInterval: 2000,
+    }),
+    { data: github = { configured: false, connected: false } } = useQuery<GitHubState>({
+      queryKey: ['github-status'],
+      queryFn: () => json('/api/github/status'),
+      refetchOnWindowFocus: 'always',
+      refetchInterval: 2000,
+    }),
+    savedRun =
+      new URLSearchParams(location.search).get('run') ??
+      localStorage.getItem('tobias-active-run') ??
+      '';
+  const { data: backendRun } = useQuery<{ id: string; stage: string }>({
+    queryKey: ['current-run'],
+    queryFn: () => json('/api/runs/current'),
+    enabled: !savedRun,
+    retry: false,
+  });
+  const [view, setView] = useState<'providers' | 'create' | 'run' | 'library'>(
+      savedRun ? 'run' : 'providers',
+    ),
+    [selected, setSelected] = useState<Provider | null>(null),
+    [settings, setSettings] = useState(false),
+    [notice, setNotice] = useState(''),
+    [runId, setRunId] = useState(savedRun);
+  useEffect(() => {
+    if (savedRun) localStorage.setItem('tobias-active-run', savedRun);
+    const params = new URLSearchParams(location.search);
+    const source = params.get('connected');
+    const githubError = params.get('githubError');
+    if (githubError) setNotice(`GitHub no pudo conectarse: ${githubError}`);
+    if (source) {
+      setNotice(
+        source === 'chatgpt'
+          ? 'ChatGPT quedó conectado y autorizado.'
+          : source === 'github'
+            ? 'GitHub quedó conectado. Ya podés elegir los repositorios autorizados.'
+            : 'Proveedor conectado correctamente.',
+      );
+      history.replaceState({}, '', location.pathname);
+      qc.invalidateQueries({ queryKey: ['providers'] });
+      qc.invalidateQueries({ queryKey: ['chatgpt'] });
+      qc.invalidateQueries({ queryKey: ['github-status'] });
+      qc.invalidateQueries({ queryKey: ['github-repositories'] });
+    }
+    if (githubError && !source) history.replaceState({}, '', location.pathname);
+  }, [qc]);
+  useEffect(() => {
+    if (
+      !runId &&
+      backendRun?.id &&
+      !['COMPLETED', 'FAILED', 'CANCELLED'].includes(backendRun.stage)
+    ) {
+      localStorage.setItem('tobias-active-run', backendRun.id);
+      setRunId(backendRun.id);
+      setView('run');
+    }
+  }, [backendRun, runId]);
+  const connected = providers.filter((p) => p.connected),
+    remove = useMutation({
+      mutationFn: (id: string) =>
+        json<RemovedProvider>(`/api/providers/${id}/credential`, { method: 'DELETE' }),
+      onMutate: async (id) => {
+        await qc.cancelQueries({ queryKey: ['providers'] });
+        const previous = qc.getQueryData<Provider[]>(['providers']);
+        qc.setQueryData<Provider[]>(['providers'], (current) =>
+          current?.map((provider) =>
+            provider.id === id ? { ...provider, connected: false, source: null } : provider,
+          ),
+        );
+        return { previous };
+      },
+      onSuccess: async (removed) => {
+        qc.setQueryData<Provider[]>(['providers'], (current) =>
+          current?.map((provider) =>
+            provider.id === removed.id
+              ? { ...provider, connected: removed.connected, source: removed.source }
+              : provider,
+          ),
+        );
+        const verified = await json<Provider[]>('/api/providers');
+        qc.setQueryData(['providers'], verified);
+        if (verified.some((provider) => provider.id === removed.id && provider.connected)) {
+          throw new Error('La conexión sigue activa después del borrado. Reiniciá Studio.');
+        }
+        setNotice('Conexión eliminada.');
+      },
+      onError: (error, _id, context) => {
+        if (context?.previous) qc.setQueryData(['providers'], context.previous);
+        setNotice(error.message);
+      },
+    }),
+    disconnect = useMutation({
+      mutationFn: () => json('/api/chatgpt/session', { method: 'DELETE' }),
+      onMutate: () =>
+        qc.setQueryData<ChatGPTState>(['chatgpt'], { connected: false, sharing: false }),
+      onSettled: () => qc.invalidateQueries({ queryKey: ['chatgpt'] }),
+    }),
+    go = (v: 'providers' | 'create' | 'run' | 'library') => {
+      setView(v);
+      scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  const openSettings = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['providers'] }),
+      qc.invalidateQueries({ queryKey: ['chatgpt'] }),
+    ]);
+    setSettings(true);
+  };
+  return (
+    <main>
+      <Header
+        view={view}
+        back={() => go(view === 'run' ? 'create' : 'providers')}
+        openSettings={openSettings}
+        openLibrary={() => go('library')}
+      />
+      {notice && (
+        <div className="notice">
+          <Check size={18} />
+          {notice}
+          <button onClick={() => setNotice('')}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
+      {view === 'providers' && (
+        <Landing
+          connected={chatgpt.sharing || connected.length > 0}
+          label={
+            chatgpt.sharing
+              ? `ChatGPT · ${chatgpt.email ?? 'plan autorizado'}`
+              : connected.length
+                ? `${connected.length} proveedor${connected.length === 1 ? '' : 'es'} conectado${connected.length === 1 ? '' : 's'}`
+                : 'Modo de prueba disponible'
+          }
+          configure={openSettings}
+          start={() => go('create')}
+          library={() => go('library')}
+        />
+      )}
+      {view === 'create' && (
+        <CreateForm
+          providers={connected}
+          chatgpt={chatgpt}
+          workspace={config?.workspace ?? '.'}
+          created={(id) => {
+            localStorage.setItem('tobias-active-run', id);
+            setRunId(id);
+            go('run');
+          }}
+        />
+      )}
+      {view === 'library' && (
+        <Compositions
+          open={(id) => {
+            localStorage.setItem('tobias-active-run', id);
+            setRunId(id);
+            go('run');
+          }}
+        />
+      )}
+      {view === 'run' && runId && (
+        <RunView
+          id={runId}
+          again={() => {
+            localStorage.removeItem('tobias-active-run');
+            setRunId('');
+            go('create');
+          }}
+        />
+      )}
+      {settings && (
+        <SettingsModal
+          providers={providers}
+          chatgpt={chatgpt}
+          github={github}
+          close={() => setSettings(false)}
+          disconnect={() => disconnect.mutate()}
+          select={(p) => setSelected(p)}
+          remove={(id) => remove.mutateAsync(id)}
+        />
+      )}
+      {selected && (
+        <CredentialDialog
+          provider={selected}
+          close={() => setSelected(null)}
+          saved={() => {
+            setSelected(null);
+            qc.invalidateQueries({ queryKey: ['providers'] });
+            setNotice(`${selected.name} quedó conectado correctamente.`);
+          }}
+        />
+      )}
+    </main>
+  );
+}
+function Landing({
+  connected,
+  label,
+  configure,
+  start,
+  library,
+}: {
+  connected: boolean;
+  label: string;
+  configure: () => void;
+  start: () => void;
+  library: () => void;
+}) {
+  return (
+    <section className="landing">
+      <p className="eyebrow">DASHBOARD LOCAL</p>
+      <h1>
+        Tu espacio
+        <br />
+        de trabajo.
+      </h1>
+      <p className="lead">
+        Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para compartir.
+      </p>
+      <div className={`connection-check ${connected ? 'ready' : ''}`}>
+        <span>{connected ? <Check /> : <Settings />}</span>
+        <div>
+          <b>{connected ? 'Conexión lista' : 'Configuración pendiente'}</b>
+          <small>{label}</small>
+        </div>
+        <button className="secondary" onClick={configure}>
+          {connected ? 'Administrar' : 'Configurar'}
+        </button>
+      </div>
+      <div className="dashboard-actions">
+        <button className="primary landing-start" onClick={start}>
+          <Clapperboard size={18} /> Nueva composición
+        </button>
+        <button className="secondary landing-start" onClick={library}>
+          <LibraryBig size={18} /> Ver composiciones
+        </button>
+        <button className="secondary landing-start" onClick={configure}>
+          <Settings size={18} /> Configuración
+        </button>
+      </div>
+    </section>
+  );
+}
+function SettingsModal({
+  providers,
+  chatgpt,
+  github,
+  close,
+  disconnect,
+  select,
+  remove,
+}: {
+  providers: Provider[];
+  chatgpt: ChatGPTState;
+  github: GitHubState;
+  close: () => void;
+  disconnect: () => void;
+  select: (p: Provider) => void;
+  remove: (id: string) => Promise<unknown>;
+}) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [close]);
+  return (
+    <div
+      className="backdrop settings-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && close()}
+    >
+      <div className="settings-modal">
+        <div className="settings-head">
+          <div>
+            <p className="eyebrow">CONFIGURACIÓN</p>
+            <h2>Conexiones de IA</h2>
+            <p>
+              Elegí cómo tobIAs genera la dirección creativa. Toda la ejecución permanece local.
+            </p>
+          </div>
+          <button className="close" onClick={close} aria-label="Cerrar configuración">
+            <X />
+          </button>
+        </div>
+        <LocalPreferences />
+        <GitHubCard state={github} />
+        <ChatGPTCard state={chatgpt} disconnect={disconnect} />
+        <details>
+          <summary>
+            Conexiones avanzadas{' '}
+            <span>{providers.filter((p) => p.connected).length} conectadas</span>
+          </summary>
+          <div className="grid settings-grid">
+            {providers.map((p, i) => (
+              <ProviderCard
+                key={p.id}
+                p={p}
+                i={i}
+                select={(provider) => {
+                  close();
+                  select(provider);
+                }}
+                remove={remove}
+              />
+            ))}
+          </div>
+        </details>
+        <div className="settings-foot">
+          <ShieldCheck size={16} /> Las credenciales se guardan en el almacén seguro del sistema
+          operativo.
+        </div>
+      </div>
+    </div>
+  );
+}
+function LocalPreferences() {
+  const qc = useQueryClient();
+  const { data } = useQuery<{ profileName: string; defaultWorkspace: string }>({
+    queryKey: ['local-settings'],
+    queryFn: () => json('/api/settings'),
+  });
+  const [profileName, setProfileName] = useState('Mi espacio');
+  const [defaultWorkspace, setDefaultWorkspace] = useState('');
+  useEffect(() => {
+    if (data) {
+      setProfileName(data.profileName);
+      setDefaultWorkspace(data.defaultWorkspace);
+    }
+  }, [data]);
+  const save = useMutation({
+    mutationFn: () =>
+      json('/api/settings', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ profileName, defaultWorkspace }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['local-settings'] });
+      qc.invalidateQueries({ queryKey: ['config'] });
+    },
+  });
+  return (
+    <section className="local-preferences">
+      <div>
+        <p className="eyebrow">ESPACIO LOCAL</p>
+        <h2>Perfil y almacenamiento</h2>
+        <p>Esta configuración y los outputs permanecen en tu computadora.</p>
+      </div>
+      <label>
+        Nombre del espacio
+        <input value={profileName} onChange={(event) => setProfileName(event.target.value)} />
+      </label>
+      <label>
+        Carpeta de trabajo predeterminada
+        <input
+          value={defaultWorkspace}
+          onChange={(event) => setDefaultWorkspace(event.target.value)}
+        />
+      </label>
+      <button
+        className="primary"
+        disabled={!profileName.trim() || !defaultWorkspace.trim() || save.isPending}
+        onClick={() => save.mutate()}
+      >
+        {save.isPending ? <LoaderCircle className="spin" /> : <Check />}
+        Guardar configuración
+      </button>
+      {save.error && <p className="error">{save.error.message}</p>}
+    </section>
+  );
+}
+function GitHubCard({ state }: { state: GitHubState }) {
+  const qc = useQueryClient();
+  const disconnectGitHub = useMutation({
+    mutationFn: () => json('/api/github/session', { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.setQueryData<GitHubState>(['github-status'], { configured: true, connected: false });
+      qc.removeQueries({ queryKey: ['github-repositories'] });
+    },
+  });
+  return (
+    <section className={`github-connection ${state.connected ? 'connected' : ''}`}>
+      <div className="github-connection-head">
+        <Code2 size={22} />
+        <div>
+          <p className="eyebrow">REPOSITORIOS</p>
+          <h2>{state.connected ? `GitHub · ${state.login}` : 'Conectar GitHub'}</h2>
+          <p>
+            {state.connected
+              ? 'tobIAs puede listar y clonar los repositorios que autorizaste.'
+              : 'Autorizá tu cuenta para elegir repositorios públicos, privados y de organizaciones.'}
+          </p>
+        </div>
+      </div>
+      {!state.configured && (
+        <p className="error">La distribución todavía no tiene configurada la GitHub App de tobIAs.</p>
+      )}
+      {state.configured && !state.connected && (
+        <a className="github-connect" href="/api/github/connect">
+          <Code2 />
+          Conectar con GitHub
+        </a>
+      )}
+      {state.connected && (
+        <button className="secondary" onClick={() => disconnectGitHub.mutate()}>
+          Desconectar GitHub
+        </button>
+      )}
+      {disconnectGitHub.error && <p className="error">{disconnectGitHub.error.message}</p>}
+    </section>
+  );
+}
+function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: () => void }) {
+  return (
+    <section className={`chatgpt-primary ${state.sharing ? 'connected' : ''}`}>
+      <p className="eyebrow">{state.sharing ? 'CUENTA ACTIVA' : 'RECOMENDADO · SIN API KEY'}</p>
+      <div className="chatgpt-layout">
+        <div>
+          <h2>{state.sharing ? 'ChatGPT está conectado' : 'Usá tu plan de ChatGPT'}</h2>
+          <p>
+            {state.sharing
+              ? `tobIAs usará el plan autorizado de ${state.name ?? state.email ?? 'esta cuenta'} para dirigir el showcase.`
+              : 'Conectá una cuenta Plus o Pro elegible. tobIAs usa únicamente el permiso de inferencia que autorices; no accede a tus conversaciones.'}
+          </p>
+          {state.connected && (
+            <small>
+              <Check size={13} /> {state.email} · Uso del plan{' '}
+              {state.sharing ? 'habilitado' : 'no habilitado'}
+            </small>
+          )}
+        </div>
+        {state.sharing ? (
+          <button className="secondary" onClick={disconnect}>
+            Desconectar ChatGPT
+          </button>
+        ) : (
+          <a className="chatgpt-button" href="/api/chatgpt/connect" data-oai-siwc-button>
+            <LogIn size={18} /> Continuar con ChatGPT
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+function Header({
+  view,
+  back,
+  openSettings,
+  openLibrary,
+}: {
+  view: string;
+  back: () => void;
+  openSettings: () => void;
+  openLibrary: () => void;
+}) {
+  return (
+    <header>
+      <div className="brand">
+        <img
+          className="brand-logo"
+          src="/assets/tobias-avatar-logo.png"
+          alt=""
+          aria-hidden="true"
+        />
+        <span>
+          tob<span>IA</span>s
+        </span>
+      </div>
+      <div className="header-actions">
+        <button className="back" onClick={openLibrary}>
+          <LibraryBig size={17} /> Composiciones
+        </button>
+        {view !== 'providers' && (
+          <button className="back" onClick={back}>
+            <ArrowLeft size={16} /> Volver
+          </button>
+        )}
+        <button className="settings-trigger" onClick={openSettings}>
+          <Settings size={17} /> Configuración
+        </button>
+      </div>
+    </header>
+  );
+}
+function ProviderCard({
+  p,
+  i,
+  select,
+  remove,
+}: {
+  p: Provider;
+  i: number;
+  select: (p: Provider) => void;
+  remove: (id: string) => Promise<unknown>;
+}) {
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+  const removeConnection = async () => {
+    setRemoving(true);
+    setRemoveError('');
+    try {
+      await remove(p.id);
+    } catch (error) {
+      setRemoveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRemoving(false);
+    }
+  };
+  return (
+    <article
+      className={`card ${p.connected ? 'connected' : ''}`}
+      style={{ '--delay': `${i * 60}ms` } as React.CSSProperties}
+    >
+      <div className={`provider-icon ${p.id}`}>{p.name.slice(0, 2)}</div>
+      <div className="status">
+        {p.connected ? (
+          <>
+            <Check size={13} /> Conectado{p.source === 'environment' ? ' · entorno' : ''}
+          </>
+        ) : (
+          'No conectado'
+        )}
+      </div>
+      <h3>{p.name}</h3>
+      <p>{p.description}</p>
+      <div className="model">
+        Modelo inicial <strong>{p.defaultModel}</strong>
+      </div>
+      {p.connected ? (
+        <div className="actions">
+          <button className="primary" onClick={() => select(p)}>
+            <KeyRound size={16} /> Administrar
+          </button>
+          <button
+            className="icon-button danger"
+            aria-label={
+              p.source === 'environment'
+                ? 'Conexión administrada por variable de entorno'
+                : 'Desconectar'
+            }
+            title={
+              p.source === 'environment'
+                ? 'Quitá la variable de entorno indicada para desconectar'
+                : 'Desconectar'
+            }
+            disabled={removing}
+            onClick={removeConnection}
+          >
+            {removing ? <LoaderCircle className="spin" size={16} /> : <Trash2 size={16} />}
+          </button>
+        </div>
+      ) : p.auth === 'oauth' ? (
+        <a className="primary full" href="/api/providers/openrouter/oauth/start">
+          <LogIn size={16} /> Iniciar sesión
+        </a>
+      ) : (
+        <button className="primary full" onClick={() => select(p)}>
+          <KeyRound size={16} /> Conectar clave propia
+        </button>
+      )}
+      {removeError && <p className="provider-error">{removeError}</p>}
+      <a className="docs" href={p.docsUrl} target="_blank" rel="noreferrer">
+        Documentación oficial <ArrowUpRight size={13} />
+      </a>
+    </article>
+  );
+}
+function Compositions({ open }: { open: (id: string) => void }) {
+  const qc = useQueryClient();
+  const {
+    data: items = [],
+    isLoading,
+    error,
+  } = useQuery<Composition[]>({
+    queryKey: ['compositions'],
+    queryFn: () => json('/api/compositions'),
+    refetchInterval: 2000,
+  });
+  const [editing, setEditing] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const removeComposition = useMutation({
+    mutationFn: (id: string) => json(`/api/compositions/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setConfirmDelete(null);
+      qc.invalidateQueries({ queryKey: ['compositions'] });
+    },
+  });
+  const revise = useMutation({
+    mutationFn: (id: string) =>
+      json<{ id: string }>(`/api/compositions/${id}/revise`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      }),
+    onSuccess: (created) => open(created.id),
+  });
+
+  return (
+    <section className="wizard compositions">
+      <p className="eyebrow">BIBLIOTECA LOCAL</p>
+      <h1>Composiciones creadas</h1>
+      <p className="lead">
+        Abrí resultados anteriores, eliminá versiones o generá una nueva dirección desde un prompt.
+      </p>
+      {isLoading && <p className="library-empty">Cargando composiciones…</p>}
+      {error && <p className="error">{error.message}</p>}
+      {!isLoading && !items.length && (
+        <p className="library-empty">Todavía no hay composiciones guardadas.</p>
+      )}
+      <div className="composition-list">
+        {items.map((item) => (
+          <article className="composition-card" key={item.id}>
+            <div className="composition-main">
+              <span className={`composition-stage ${item.stage.toLowerCase()}`}>
+                {stageName(item.stage)}
+              </span>
+              <h2>{item.revisionPrompt || item.message}</h2>
+              <p>{item.input.url}</p>
+              <small>
+                {new Date(item.updatedAt).toLocaleString()} · {item.input.provider} ·{' '}
+                {item.input.targetDurationSeconds}s
+              </small>
+            </div>
+            <div className="composition-actions">
+              <button className="primary" onClick={() => open(item.id)}>
+                Abrir
+              </button>
+              <button
+                className="secondary"
+                onClick={() => {
+                  setEditing(editing === item.id ? null : item.id);
+                  setPrompt('');
+                }}
+              >
+                <Sparkles size={16} /> Crear versión
+              </button>
+              <button
+                className="icon-button danger"
+                disabled={removeComposition.isPending}
+                onClick={() =>
+                  confirmDelete === item.id
+                    ? removeComposition.mutate(item.id)
+                    : setConfirmDelete(item.id)
+                }
+              >
+                {confirmDelete === item.id ? <Check size={16} /> : <Trash2 size={16} />}
+              </button>
+            </div>
+            {editing === item.id && (
+              <div className="revision-box">
+                <label>
+                  ¿Qué querés cambiar?
+                  <textarea
+                    value={prompt}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    placeholder="Ej.: hacelo más dinámico, priorizá el dashboard y evitá repetir la portada"
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={prompt.trim().length < 3 || revise.isPending}
+                  onClick={() => revise.mutate(item.id)}
+                >
+                  {revise.isPending ? <LoaderCircle className="spin" /> : <Sparkles />}
+                  Generar nueva versión
+                </button>
+                {revise.error && <p className="error">{revise.error.message}</p>}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+function CreateForm({
+  providers,
+  chatgpt,
+  workspace,
+  created,
+}: {
+  providers: Provider[];
+  chatgpt: ChatGPTState;
+  workspace: string;
+  created: (id: string) => void;
+}) {
+  const { data: models = [] } = useQuery<Array<{ id: string; name: string }>>({
+    queryKey: ['chatgpt-models'],
+    queryFn: () => json('/api/chatgpt/models'),
+    enabled: chatgpt.sharing,
+  });
+  const choices = useMemo(
+    () => [
+      ...(chatgpt.sharing
+        ? [
+            {
+              id: 'chatgpt',
+              name: 'ChatGPT (tu plan)',
+              defaultModel: models[0]?.id ?? 'gpt-5.2',
+              connected: true,
+            } as Provider,
+          ]
+        : []),
+      { id: 'mock', name: 'Director de prueba', defaultModel: 'mock', connected: true } as Provider,
+      ...providers,
+    ],
+    [providers, chatgpt.sharing, models],
+  );
+  const [url, setUrl] = useState('http://127.0.0.1:4173'),
+    [repo, setRepo] = useState(workspace),
+    [localRepo, setLocalRepo] = useState(workspace),
+    [repoMode, setRepoMode] = useState<'local' | 'git' | 'github'>('local'),
+    [gitUrl, setGitUrl] = useState(''),
+    [provider, setProvider] = useState(chatgpt.sharing ? 'chatgpt' : 'mock'),
+    chosen = choices.find((x) => x.id === provider) ?? choices[0]!,
+    [model, setModel] = useState(chosen.defaultModel),
+    [duration, setDuration] = useState(30);
+  const pickLocal = useMutation({
+    mutationFn: () => json<{ path: string }>('/api/repositories/pick-local', { method: 'POST' }),
+    onSuccess: (selected) => {
+      setLocalRepo(selected.path);
+      setRepo(selected.path);
+    },
+  });
+  const clone = useMutation({
+    mutationFn: (repositoryUrl: string) =>
+      json<{ path: string }>('/api/repositories/clone', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: repositoryUrl }),
+      }),
+    onSuccess: (selected) => setRepo(selected.path),
+  });
+  const github = useQuery<GitHubRepository[]>({
+    queryKey: ['github-repositories'],
+    queryFn: () => json('/api/repositories/github'),
+    enabled: repoMode === 'github',
+    retry: false,
+  });
+  useEffect(() => setLocalRepo(workspace), [workspace]);
+  useEffect(() => {
+    setRepo(repoMode === 'local' ? localRepo : '');
+  }, [repoMode, localRepo]);
+  useEffect(() => {
+    if (chatgpt.sharing && provider === 'mock') setProvider('chatgpt');
+  }, [chatgpt.sharing, provider]);
+  useEffect(() => setModel(chosen.defaultModel), [chosen]);
+  const create = useMutation({
+    mutationFn: () =>
+      json<{ id: string }>('/api/runs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url, repo, provider, model, targetDurationSeconds: duration }),
+      }),
+    onSuccess: (d) => created(d.id),
+  });
+  return (
+    <section className="wizard">
+      <p className="eyebrow">PASO 2 · PROYECTO</p>
+      <h1>¿Qué querés mostrar?</h1>
+      <p className="lead">
+        La aplicación debe estar ejecutándose. tobIAs analizará el repositorio autorizado y
+        observará únicamente la interfaz visible.
+      </p>
+      <div className="form-card">
+        <label>
+          URL de la aplicación
+          <input value={url} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+        <fieldset className="repo-picker">
+          <legend>Repositorio autorizado</legend>
+          <div className="repo-tabs" role="tablist" aria-label="Origen del repositorio">
+            <button
+              type="button"
+              className={repoMode === 'local' ? 'active' : ''}
+              onClick={() => setRepoMode('local')}
+            >
+              <FolderOpen size={16} /> Local
+            </button>
+            <button
+              type="button"
+              className={repoMode === 'git' ? 'active' : ''}
+              onClick={() => setRepoMode('git')}
+            >
+              <GitBranch size={16} /> URL Git
+            </button>
+            <button
+              type="button"
+              className={repoMode === 'github' ? 'active' : ''}
+              onClick={() => setRepoMode('github')}
+            >
+              <Code2 size={16} /> Mis repos
+            </button>
+          </div>
+          {repoMode === 'local' && (
+            <div className="repo-source-row">
+              <input value={repo} readOnly aria-label="Carpeta local seleccionada" />
+              <button
+                type="button"
+                className="secondary"
+                disabled={pickLocal.isPending}
+                onClick={() => pickLocal.mutate()}
+              >
+                {pickLocal.isPending ? <LoaderCircle className="spin" /> : <FolderOpen />}
+                Buscar carpeta
+              </button>
+            </div>
+          )}
+          {repoMode === 'git' && (
+            <div className="repo-source-row">
+              <input
+                value={gitUrl}
+                onChange={(event) => setGitUrl(event.target.value)}
+                placeholder="https://github.com/usuario/repositorio.git"
+                aria-label="URL HTTPS del repositorio Git"
+              />
+              <button
+                type="button"
+                className="secondary"
+                disabled={!gitUrl.startsWith('https://') || clone.isPending}
+                onClick={() => clone.mutate(gitUrl)}
+              >
+                {clone.isPending ? <LoaderCircle className="spin" /> : <GitBranch />}
+                Clonar
+              </button>
+            </div>
+          )}
+          {repoMode === 'github' && (
+            <div className="github-repos">
+              {github.isLoading && <p>Cargando tus repositorios…</p>}
+              {github.error && <p className="error">{github.error.message}</p>}
+              {github.data?.map((repository) => (
+                <button
+                  type="button"
+                  key={repository.nameWithOwner}
+                  disabled={clone.isPending}
+                  onClick={() => clone.mutate(repository.url)}
+                >
+                  <span>
+                    <b>{repository.nameWithOwner}</b>
+                    <small>{repository.description || 'Sin descripción'}</small>
+                  </span>
+                  <em>{repository.isPrivate ? 'Privado' : 'Público'}</em>
+                </button>
+              ))}
+            </div>
+          )}
+          {(pickLocal.error || clone.error) && (
+            <p className="error">{(pickLocal.error || clone.error)?.message}</p>
+          )}
+          {repoMode !== 'local' && repo && (
+            <p className="repo-selected">
+              <Check size={15} /> Listo para analizar: {repo}
+            </p>
+          )}
+        </fieldset>
+        <div className="form-row">
+          <label>
+            Director
+            <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+              {choices.map((x) => (
+                <option value={x.id} key={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Modelo
+            <input
+              value={model}
+              disabled={provider === 'mock'}
+              onChange={(e) => setModel(e.target.value)}
+            />
+          </label>
+          <label>
+            Duración
+            <input
+              type="number"
+              min={5}
+              max={120}
+              value={duration}
+              onChange={(e) => setDuration(Number(e.target.value))}
+            />
+          </label>
+        </div>
+        {create.error && <p className="error">{create.error.message}</p>}
+        <button
+          className="primary launch"
+          disabled={create.isPending || !url || !repo}
+          onClick={() => create.mutate()}
+        >
+          {create.isPending ? <LoaderCircle className="spin" /> : <Clapperboard />} Analizar y crear
+          storyboard
+        </button>
+      </div>
+    </section>
+  );
+}
+function RunView({ id, again }: { id: string; again: () => void }) {
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { data: run, error } = useQuery<Run>({
+      queryKey: ['run', id],
+      queryFn: () => json(`/api/runs/${id}`),
+      refetchInterval: (q) => {
+        const s = q.state.data?.stage;
+        return s && ['COMPLETED', 'FAILED', 'CANCELLED'].includes(s) ? false : 800;
+      },
+    }),
+    action = useMutation({
+      mutationFn: (a: 'approve' | 'cancel') => json(`/api/runs/${id}/${a}`, { method: 'POST' }),
+      onSuccess: () => client.invalidateQueries({ queryKey: ['run', id] }),
+    });
+  if (error)
+    return (
+      <section className="wizard recovery">
+        <p className="eyebrow">EJECUCIÓN INTERRUMPIDA</p>
+        <h1>No pudimos recuperar el proceso.</h1>
+        <p className="error">{error.message}</p>
+        <p className="lead">
+          Esto puede ocurrir si Studio se reinició. Los artefactos existentes permanecen en output.
+        </p>
+        <button className="primary" onClick={again}>
+          Volver a empezar
+        </button>
+      </section>
+    );
+  if (!run)
+    return (
+      <section className="loading">
+        <LoaderCircle className="spin" /> Preparando…
+      </section>
+    );
+  const waiting = run.stage === 'AWAITING_APPROVAL',
+    complete = run.stage === 'COMPLETED',
+    failed = ['FAILED', 'CANCELLED'].includes(run.stage),
+    started = run.startedAt ?? run.events[0]?.timestamp,
+    elapsed = started ? Math.max(0, Math.floor((clock - new Date(started).getTime()) / 1000)) : 0,
+    lastUpdate = run.updatedAt ?? run.events.at(-1)?.timestamp,
+    quietSeconds = lastUpdate
+      ? Math.max(0, Math.floor((clock - new Date(lastUpdate).getTime()) / 1000))
+      : 0,
+    slow = !waiting && !complete && !failed && quietSeconds >= 20;
+  return (
+    <section className="wizard run">
+      <p className="eyebrow">PASO 3 · PRODUCCIÓN</p>
+      <h1>
+        {complete
+          ? 'Tu showcase está listo.'
+          : waiting
+            ? 'Revisá la dirección.'
+            : failed
+              ? 'La ejecución se detuvo.'
+              : 'Creando tu showcase…'}
+      </h1>
+      <p className="lead">{run.error ?? run.message}</p>
+      <div
+        className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : complete ? 'completed' : slow ? 'slow' : ''}`}
+      >
+        <span>
+          {failed ? (
+            <X />
+          ) : waiting ? (
+            <ShieldCheck />
+          ) : complete ? (
+            <Check />
+          ) : (
+            <LoaderCircle className="spin" />
+          )}
+        </span>
+        <div>
+          <b>{stageName(run.stage)}</b>
+          <small>
+            {complete
+              ? 'Video generado y validado correctamente.'
+              : waiting
+                ? 'El storyboard está listo y espera tu aprobación.'
+                : failed
+                  ? 'Revisá el detalle anterior antes de reintentar.'
+                  : slow
+                    ? `Sigue trabajando en ${stageName(run.stage).toLowerCase()} · ${elapsed}s. Algunas etapas pueden tardar varios minutos.`
+                    : `Proceso activo · ${elapsed}s transcurridos · última señal hace ${quietSeconds}s.`}
+          </small>
+        </div>
+      </div>
+      <Progress events={run.events} current={run.stage} />
+      {waiting && run.storyboard && (
+        <div className="storyboard">
+          <div className="story-head">
+            <div>
+              <p className="eyebrow">STORYBOARD PROPUESTO</p>
+              <h2>{run.storyboard.creativeConcept}</h2>
+              <p>{run.storyboard.objective}</p>
+            </div>
+            <span>
+              {run.storyboard.targetDurationSeconds}s · {run.storyboard.scenes.length} escenas
+            </span>
+          </div>
+          <div className="scenes">
+            {run.storyboard.scenes.map((s, i) => (
+              <article key={s.id}>
+                <b>{String(i + 1).padStart(2, '0')}</b>
+                <div>
+                  <h3>{s.title}</h3>
+                  <p>{s.description}</p>
+                </div>
+                <span>{Math.round(s.durationMs / 1000)}s</span>
+              </article>
+            ))}
+          </div>
+          <div className="approval">
+            <button
+              className="secondary"
+              disabled={action.isPending}
+              onClick={() => action.mutate('cancel')}
+            >
+              Cancelar
+            </button>
+            <button
+              className="primary"
+              disabled={action.isPending}
+              onClick={() => action.mutate('approve')}
+            >
+              {action.isPending ? <LoaderCircle className="spin" size={17} /> : <Play size={17} />}
+              {action.isPending ? 'Procesando…' : 'Aprobar y producir'}
+            </button>
+          </div>
+          {action.error && <p className="error">{action.error.message}</p>}
+        </div>
+      )}
+      {complete && (
+        <div className="result">
+          <video controls src={`/api/runs/${id}/video`} />
+          <div>
+            <h2>{run.manifest?.assets[0]?.title ?? 'Showcase generado'}</h2>
+            <p>{run.manifest?.assets[0]?.description}</p>
+            <a className="primary" href={`/api/runs/${id}/video`} download>
+              <Download size={17} /> Descargar MP4
+            </a>
+            <button className="secondary" onClick={again}>
+              Crear otro
+            </button>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <button className="primary" onClick={again}>
+          Intentar nuevamente
+        </button>
+      )}
+    </section>
+  );
+}
+function Progress({ events, current }: { events: Run['events']; current: string }) {
+  return (
+    <div className="progress">
+      {events.map((e, i) => (
+        <div
+          className={`progress-item ${i === events.length - 1 && active.has(current) ? 'active' : ''}`}
+          key={e.timestamp}
+        >
+          <span>
+            {i === events.length - 1 && active.has(current) ? (
+              <LoaderCircle className="spin" size={15} />
+            ) : (
+              <Check size={15} />
+            )}
+          </span>
+          <div>
+            <b>{stageName(e.stage)}</b>
+            <small>{e.message}</small>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function stageName(s: string) {
+  return (
+    (
+      {
+        VALIDATING_INPUT: 'Validación',
+        ANALYZING_REPOSITORY: 'Análisis del repositorio',
+        EXPLORING_APPLICATION: 'Exploración visual',
+        GENERATING_STORYBOARD: 'Dirección creativa',
+        AWAITING_APPROVAL: 'Aprobación',
+        CAPTURING: 'Captura',
+        RENDERING: 'Edición y render',
+        VALIDATING_OUTPUT: 'Control de calidad',
+        COMPLETED: 'Completado',
+        FAILED: 'Error',
+        CANCELLED: 'Cancelado',
+      } as Record<string, string>
+    )[s] ?? s
+  );
+}
+function CredentialDialog({
+  provider,
+  close,
+  saved,
+}: {
+  provider: Provider;
+  close: () => void;
+  saved: () => void;
+}) {
+  const [key, setKey] = useState(''),
+    save = useMutation({
+      mutationFn: () =>
+        json(`/api/providers/${provider.id}/credential`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ apiKey: key }),
+        }),
+      onSuccess: saved,
+    });
+  return (
+    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="dialog">
+        <button className="close" onClick={close}>
+          <X />
+        </button>
+        <div className={`provider-icon ${provider.id}`}>{provider.name.slice(0, 2)}</div>
+        <p className="eyebrow">CONEXIÓN DIRECTA</p>
+        <h2>Conectar {provider.name}</h2>
+        <p>
+          Creá una clave en el portal oficial y pegala aquí. La verificaremos antes de guardarla.
+        </p>
+        <a className="portal" href={provider.keyUrl} target="_blank" rel="noreferrer">
+          Abrir portal de {provider.company}
+          <ArrowUpRight size={15} />
+        </a>
+        <label>
+          Clave API
+          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} />
+        </label>
+        {save.error && <p className="error">{save.error.message}</p>}
+        <button
+          className="primary full"
+          disabled={save.isPending || key.length < 10}
+          onClick={() => save.mutate()}
+        >
+          <ShieldCheck size={17} /> Verificar y guardar
+        </button>
+        <small>tobIAs nunca mostrará esta clave nuevamente.</small>
+      </div>
+    </div>
+  );
+}
+async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { cache: 'no-store', ...init });
+  const raw = await r.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch {
+    data = { error: raw.slice(0, 500) };
+  }
+  if (!r.ok)
+    throw new Error(String(data.message ?? data.error ?? `La solicitud falló (HTTP ${r.status})`));
+  return data as T;
+}
+class StudioErrorBoundary extends Component<{ children: ReactNode }, { error: string }> {
+  state = { error: '' };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Studio UI error', error, info.componentStack);
+  }
+  render() {
+    return this.state.error ? (
+      <main>
+        <section className="wizard recovery">
+          <p className="eyebrow">ERROR DE INTERFAZ</p>
+          <h1>Studio encontró un problema.</h1>
+          <p className="error">{this.state.error}</p>
+          <button className="primary" onClick={() => location.reload()}>
+            Recargar Studio
+          </button>
+        </section>
+      </main>
+    ) : (
+      this.props.children
+    );
+  }
+}
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <StudioErrorBoundary>
+      <QueryClientProvider client={client}>
+        <App />
+      </QueryClientProvider>
+    </StudioErrorBoundary>
+  </React.StrictMode>,
+);

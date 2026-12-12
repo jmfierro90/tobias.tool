@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+  - packages/*
+  - examples/*
+saveExact: true
+disallowWorkspaceCycles: true

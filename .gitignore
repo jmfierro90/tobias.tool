@@ -1,0 +1,13 @@
+node_modules/
+dist/
+output/
+.env
+.tobias/
+playwright-report/
+test-results/
+artifacts/
+apps/studio/dist/
+apps/desktop/runtime-browsers/
+release/
+TEST/
+*.log

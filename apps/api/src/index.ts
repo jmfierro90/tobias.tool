@@ -1,0 +1,689 @@
+import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import {
+  deleteCredential,
+  getCredential,
+  getCredentialSource,
+  isProviderId,
+  providers,
+  saveCredential,
+  testCredential,
+} from '../../../packages/providers/src/index.js';
+import { runPipeline, type ProgressEvent } from '../../../packages/core/src/index.js';
+import {
+  chatGPTStatus,
+  completeChatGPTSignIn,
+  disconnectChatGPT,
+  listChatGPTModels,
+  startChatGPTSignIn,
+} from '../../../packages/chatgpt-auth/src/index.js';
+import {
+  completeGitHubAppConnection,
+  disconnectGitHub,
+  githubRepositories,
+  githubStatus,
+  githubToken,
+  startGitHubAppConnection,
+} from '../../../packages/github-auth/src/index.js';
+
+// OAuth codes and API keys must never appear in local request logs.
+const app = Fastify({ logger: false, bodyLimit: 32_000 });
+const port = z.coerce
+  .number()
+  .int()
+  .min(1024)
+  .max(65_535)
+  .catch(4174)
+  .parse(process.env.TOBIAS_STUDIO_PORT);
+const origin = `http://127.0.0.1:${port}`;
+const dataRoot = path.resolve(process.env.TOBIAS_DATA_DIR || '.');
+const settingsFile = path.join(dataRoot, 'settings.json');
+const SettingsSchema = z.object({
+  profileName: z.string().trim().min(1).max(80).default('Mi espacio'),
+  defaultWorkspace: z.string().min(1).max(2000).default(path.resolve('.')),
+});
+type LocalSettings = z.infer<typeof SettingsSchema>;
+
+async function localSettings(): Promise<LocalSettings> {
+  try {
+    return SettingsSchema.parse(JSON.parse(await readFile(settingsFile, 'utf8')));
+  } catch {
+    return SettingsSchema.parse({});
+  }
+}
+const pending = new Map<string, { verifier: string; createdAt: number }>();
+type RunRequest = {
+  url: string;
+  repo: string;
+  provider: 'mock' | 'chatgpt' | 'openrouter' | 'openai' | 'anthropic' | 'google';
+  model: string;
+  targetDurationSeconds: number;
+};
+type RunJob = {
+  id: string;
+  stage: string;
+  message: string;
+  output: string;
+  events: ProgressEvent[];
+  startedAt: string;
+  updatedAt: string;
+  error?: string;
+  approval?: { resolve: (approved: boolean) => void };
+  result?: { status: string; outputDirectory: string; stage: string };
+  input: RunRequest;
+  parentId?: string;
+  revisionPrompt?: string;
+};
+const jobs = new Map<string, RunJob>();
+
+app.addHook('onRequest', async (request, reply) => {
+  if (request.headers.origin && request.headers.origin !== origin) {
+    return reply.code(403).send({ error: 'Origin not allowed' });
+  }
+  if (request.url.startsWith('/api/'))
+    reply.header('Cache-Control', 'no-store, max-age=0').header('Pragma', 'no-cache');
+});
+app.get('/api/providers', async () =>
+  Promise.all(
+    providers.map(async (provider) => {
+      const source = await getCredentialSource(provider.id);
+      return { ...provider, connected: Boolean(source), source };
+    }),
+  ),
+);
+app.get('/api/config', async () => ({
+  workspace: (await localSettings()).defaultWorkspace,
+  dataRoot,
+}));
+app.get('/api/settings', async () => localSettings());
+app.put('/api/settings', async (request, reply) => {
+  const parsed = SettingsSchema.safeParse(request.body);
+  if (!parsed.success)
+    return reply
+      .code(400)
+      .send({ error: parsed.error.issues[0]?.message ?? 'Configuración inválida' });
+  await mkdir(dataRoot, { recursive: true });
+  await writeFile(settingsFile, `${JSON.stringify(parsed.data, null, 2)}\n`);
+  return parsed.data;
+});
+const managedReposRoot = path.join(dataRoot, 'workspace', 'repos');
+
+function runCommand(
+  executable: string,
+  args: string[],
+  options: { visible?: boolean; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+) {
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn(executable, args, {
+      shell: false,
+      windowsHide: !options.visible,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: options.env ?? process.env,
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error('La operación agotó el tiempo de espera'));
+    }, options.timeoutMs ?? 120_000);
+    child.stdout.on('data', (data) => (stdout += String(data)));
+    child.stderr.on('data', (data) => (stderr += String(data)));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(stderr.trim() || `${executable} finalizó con código ${code}`));
+    });
+  });
+}
+
+app.post('/api/repositories/pick-local', async (_request, reply) => {
+  if (process.platform !== 'win32')
+    return reply
+      .code(501)
+      .send({ error: 'El selector nativo está disponible actualmente en Windows' });
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
+    "$dialog.Description = 'Elegí el repositorio que tobIAs puede analizar'",
+    '$dialog.ShowNewFolderButton = $false',
+    'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {',
+    '  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    '  Write-Output $dialog.SelectedPath',
+    '}',
+  ].join('; ');
+  try {
+    const selected = await runCommand(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-Command', script],
+      { visible: true, timeoutMs: 10 * 60_000 },
+    );
+    if (!selected) return reply.code(400).send({ error: 'No se eligió ninguna carpeta' });
+    return { path: path.resolve(selected) };
+  } catch (error) {
+    return reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+const GitRepository = z
+  .string()
+  .trim()
+  .url()
+  .refine((value) => new URL(value).protocol === 'https:', 'La URL Git debe usar HTTPS');
+
+async function cloneRepository(url: string, token?: string | null) {
+  await mkdir(managedReposRoot, { recursive: true });
+  const name =
+    new URL(url).pathname
+      .split('/')
+      .filter(Boolean)
+      .at(-1)
+      ?.replace(/\.git$/, '') || 'repo';
+  const destination = path.join(
+    managedReposRoot,
+    `${name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 60)}-${randomBytes(4).toString('hex')}`,
+  );
+  try {
+    const authenticatedGitHub = token && new URL(url).hostname.toLowerCase() === 'github.com';
+    const auth = authenticatedGitHub
+      ? Buffer.from(`x-access-token:${token}`).toString('base64')
+      : null;
+    await runCommand(
+      'git',
+      ['clone', '--depth', '1', '--filter=blob:none', '--', url, destination],
+      {
+        timeoutMs: 10 * 60_000,
+        ...(auth
+          ? {
+              env: {
+                ...process.env,
+                GIT_CONFIG_COUNT: '1',
+                GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+                GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
+              },
+            }
+          : {}),
+      },
+    );
+    return destination;
+  } catch (error) {
+    await rm(destination, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+app.post('/api/repositories/clone', async (request, reply) => {
+  const parsed = z.object({ url: GitRepository }).safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
+  try {
+    return { path: await cloneRepository(parsed.data.url, await githubToken()) };
+  } catch (error) {
+    return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+app.get('/api/repositories/github', async (_request, reply) => {
+  try {
+    return await githubRepositories();
+  } catch (error) {
+    return reply.code(401).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+app.get('/api/github/status', async () => githubStatus());
+app.get('/api/github/connect', async (_request, reply) => {
+  try {
+    const result = await startGitHubAppConnection(`${origin}/api/github/callback`);
+    return reply.redirect(result.authorizationUrl);
+  } catch (error) {
+    return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+app.get('/api/github/callback', async (request, reply) => {
+  try {
+    await completeGitHubAppConnection(request.query);
+    return reply.redirect('/?connected=github');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return reply.redirect(`/?githubError=${encodeURIComponent(message)}`);
+  }
+});
+app.delete('/api/github/session', async () => {
+  await disconnectGitHub();
+  return { ok: true };
+});
+app.get('/api/chatgpt/status', async () => chatGPTStatus());
+app.get('/api/chatgpt/connect', async (_request, reply) =>
+  reply.redirect(await startChatGPTSignIn(origin)),
+);
+app.get('/api/chatgpt/callback', async (request, reply) => {
+  try {
+    await completeChatGPTSignIn(request.query);
+    return reply.redirect('/?connected=chatgpt');
+  } catch (error) {
+    return reply.code(400).send(error instanceof Error ? error.message : String(error));
+  }
+});
+app.delete('/api/chatgpt/session', async () => {
+  await disconnectChatGPT();
+  return { ok: true };
+});
+app.get('/api/chatgpt/models', async (request, reply) => {
+  try {
+    return await listChatGPTModels();
+  } catch (error) {
+    return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+app.put('/api/providers/:id/credential', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  if (!isProviderId(id)) return reply.code(404).send({ error: 'Proveedor desconocido' });
+  const parsed = z.object({ apiKey: z.string().trim().min(10).max(500) }).safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: 'Clave inválida' });
+  const test = await testCredential(id, parsed.data.apiKey);
+  if (!test.ok) return reply.code(400).send(test);
+  await saveCredential(id, parsed.data.apiKey);
+  return { ok: true, message: 'Credencial guardada en el almacén seguro del sistema' };
+});
+app.delete('/api/providers/:id/credential', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  if (!isProviderId(id)) return reply.code(404).send({ error: 'Proveedor desconocido' });
+  try {
+    await deleteCredential(id);
+    const source = await getCredentialSource(id);
+    if (source)
+      return reply
+        .code(409)
+        .send({ error: 'La conexión sigue activa y no pudo eliminarse', connected: true, source });
+    return { ok: true, id, connected: false, source: null };
+  } catch (error) {
+    return reply
+      .code(409)
+      .send({ error: error instanceof Error ? error.message : 'No se pudo borrar la credencial' });
+  }
+});
+app.post('/api/providers/:id/test', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  if (!isProviderId(id)) return reply.code(404).send({ error: 'Proveedor desconocido' });
+  const key = await getCredential(id);
+  if (!key) return reply.code(400).send({ ok: false, message: 'No hay credencial configurada' });
+  return testCredential(id, key);
+});
+app.get('/api/providers/openrouter/oauth/start', async (_request, reply) => {
+  const state = randomBytes(24).toString('base64url');
+  const verifier = randomBytes(48).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  pending.set(state, { verifier, createdAt: Date.now() });
+  const callback = `${origin}/api/providers/openrouter/oauth/callback`;
+  const url = new URL('https://openrouter.ai/auth');
+  url.searchParams.set('callback_url', callback);
+  url.searchParams.set('code_challenge', challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('state', state);
+  return reply.redirect(url.href);
+});
+app.get('/api/providers/openrouter/oauth/callback', async (request, reply) => {
+  const query = z.object({ code: z.string(), state: z.string() }).safeParse(request.query);
+  if (!query.success) return reply.code(400).send('Callback OAuth inválido');
+  const flow = pending.get(query.data.state);
+  pending.delete(query.data.state);
+  if (!flow || Date.now() - flow.createdAt > 10 * 60_000)
+    return reply.code(400).send('La sesión OAuth expiró');
+  const response = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      code: query.data.code,
+      code_verifier: flow.verifier,
+      code_challenge_method: 'S256',
+    }),
+  });
+  const data = (await response.json()) as { key?: string; error?: unknown };
+  if (!response.ok || !data.key)
+    return reply.code(502).send('OpenRouter no pudo completar la conexión');
+  await saveCredential('openrouter', data.key);
+  return reply.redirect('/?connected=openrouter');
+});
+
+const RunInput = z.object({
+  url: z
+    .string()
+    .url()
+    .refine(
+      (value) => ['http:', 'https:'].includes(new URL(value).protocol),
+      'La URL debe usar HTTP(S)',
+    ),
+  repo: z.string().min(1).max(2000),
+  provider: z.union([
+    z.literal('mock'),
+    z.literal('chatgpt'),
+    z.enum(['openrouter', 'openai', 'anthropic', 'google']),
+  ]),
+  model: z.string().min(1).max(200),
+  targetDurationSeconds: z.number().int().min(5).max(120),
+});
+
+async function persistJob(job: RunJob) {
+  await mkdir(job.output, { recursive: true });
+  await writeFile(
+    path.join(job.output, 'composition.json'),
+    JSON.stringify(
+      {
+        id: job.id,
+        stage: job.stage,
+        message: job.message,
+        startedAt: job.startedAt,
+        updatedAt: job.updatedAt,
+        input: job.input,
+        parentId: job.parentId,
+        revisionPrompt: job.revisionPrompt,
+        error: job.error,
+      },
+      null,
+      2,
+    ),
+  );
+}
+app.post('/api/runs', async (request, reply) => {
+  const parsed = RunInput.safeParse(request.body);
+  if (!parsed.success)
+    return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Datos inválidos' });
+  if (parsed.data.provider === 'chatgpt' && !(await chatGPTStatus()).sharing)
+    return reply
+      .code(400)
+      .send({ error: 'Conectá ChatGPT y autorizá el uso de tu plan antes de generar.' });
+  if (
+    parsed.data.provider !== 'mock' &&
+    parsed.data.provider !== 'chatgpt' &&
+    !(await getCredential(parsed.data.provider))
+  )
+    return reply.code(400).send({ error: 'Conectá el proveedor antes de generar.' });
+  const id = randomBytes(12).toString('hex');
+  const output = path.join(dataRoot, 'output', `studio-${id}`);
+  const now = new Date().toISOString(),
+    job: RunJob = {
+      id,
+      stage: 'IDLE',
+      message: 'Preparando la ejecución',
+      output,
+      events: [],
+      startedAt: now,
+      updatedAt: now,
+      input: parsed.data,
+    };
+  jobs.set(id, job);
+  await persistJob(job);
+  void runPipeline(
+    {
+      ...parsed.data,
+      output,
+      autoApprove: false,
+      requestApproval: () =>
+        new Promise<boolean>((resolve) => {
+          job.approval = { resolve };
+        }),
+    },
+    (event) => {
+      job.stage = event.stage;
+      job.message = event.message;
+      job.updatedAt = event.timestamp;
+      job.events.push(event);
+      void persistJob(job);
+    },
+  )
+    .then((result) => {
+      job.result = result;
+      job.stage = result.stage;
+      job.updatedAt = new Date().toISOString();
+      job.message =
+        result.status === 'COMPLETED'
+          ? 'Showcase generado correctamente.'
+          : 'Ejecución finalizada.';
+    })
+    .catch((error: unknown) => {
+      job.stage = 'FAILED';
+      job.error = error instanceof Error ? error.message : String(error);
+      job.message = job.error;
+      job.updatedAt = new Date().toISOString();
+    });
+  return reply.code(202).send({ id });
+});
+
+const compositionRoot = path.join(dataRoot, 'output');
+const CompositionId = z.string().regex(/^[a-f0-9]{24}$/);
+
+async function compositionSummaries() {
+  const entries = await readdir(compositionRoot, { withFileTypes: true }).catch(() => []);
+  const summaries = await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory() && /^studio-[a-f0-9]{24}$/.test(entry.name))
+      .map(async (entry) => {
+        try {
+          return JSON.parse(
+            await readFile(path.join(compositionRoot, entry.name, 'composition.json'), 'utf8'),
+          ) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      }),
+  );
+  return summaries
+    .filter((item): item is Record<string, unknown> => Boolean(item))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+async function archivedJob(id: string): Promise<RunJob | null> {
+  try {
+    const output = path.join(compositionRoot, `studio-${id}`);
+    const saved = JSON.parse(await readFile(path.join(output, 'composition.json'), 'utf8')) as {
+      stage: string;
+      message: string;
+      startedAt: string;
+      updatedAt: string;
+      input: RunRequest;
+      parentId?: string;
+      revisionPrompt?: string;
+      error?: string;
+    };
+    return {
+      id,
+      output,
+      stage: saved.stage,
+      message: saved.message,
+      startedAt: saved.startedAt,
+      updatedAt: saved.updatedAt,
+      input: saved.input,
+      ...(saved.parentId ? { parentId: saved.parentId } : {}),
+      ...(saved.revisionPrompt ? { revisionPrompt: saved.revisionPrompt } : {}),
+      ...(saved.error ? { error: saved.error } : {}),
+      events: [
+        {
+          stage: saved.stage as ProgressEvent['stage'],
+          message: saved.message,
+          timestamp: saved.updatedAt,
+        },
+      ],
+    };
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/compositions', async () => compositionSummaries());
+
+app.delete('/api/compositions/:id', async (request, reply) => {
+  const parsed = CompositionId.safeParse((request.params as { id: string }).id);
+  if (!parsed.success) return reply.code(404).send({ error: 'Composición desconocida' });
+  const active = jobs.get(parsed.data);
+  if (active && !['COMPLETED', 'FAILED', 'CANCELLED'].includes(active.stage))
+    return reply.code(409).send({ error: 'No se puede borrar una composición en ejecución' });
+  jobs.delete(parsed.data);
+  await rm(path.join(compositionRoot, `studio-${parsed.data}`), { recursive: true, force: true });
+  return { ok: true };
+});
+
+app.post('/api/compositions/:id/revise', async (request, reply) => {
+  const id = CompositionId.safeParse((request.params as { id: string }).id);
+  const body = z.object({ prompt: z.string().trim().min(3).max(2000) }).safeParse(request.body);
+  if (!id.success || !body.success)
+    return reply.code(400).send({ error: 'Indicá cómo querés modificar la composición' });
+  const sourceDir = path.join(compositionRoot, `studio-${id.data}`);
+  try {
+    const source = JSON.parse(await readFile(path.join(sourceDir, 'composition.json'), 'utf8')) as {
+      input: RunRequest;
+    };
+    const previousStoryboard = JSON.parse(
+      await readFile(path.join(sourceDir, 'direction/storyboard.json'), 'utf8'),
+    ) as unknown;
+    const newId = randomBytes(12).toString('hex');
+    const output = path.join(compositionRoot, `studio-${newId}`);
+    const now = new Date().toISOString();
+    const job: RunJob = {
+      id: newId,
+      stage: 'IDLE',
+      message: 'Preparando una nueva versión',
+      output,
+      events: [],
+      startedAt: now,
+      updatedAt: now,
+      input: source.input,
+      parentId: id.data,
+      revisionPrompt: body.data.prompt,
+    };
+    jobs.set(newId, job);
+    await persistJob(job);
+    void runPipeline(
+      {
+        ...source.input,
+        output,
+        autoApprove: false,
+        revisionPrompt: body.data.prompt,
+        previousStoryboard,
+        requestApproval: () =>
+          new Promise<boolean>((resolve) => {
+            job.approval = { resolve };
+          }),
+      },
+      (event) => {
+        job.stage = event.stage;
+        job.message = event.message;
+        job.updatedAt = event.timestamp;
+        job.events.push(event);
+        void persistJob(job);
+      },
+    )
+      .then((result) => {
+        job.result = result;
+        job.stage = result.stage;
+        job.message =
+          result.status === 'COMPLETED' ? 'Nueva versión lista.' : 'Revisión finalizada.';
+        job.updatedAt = new Date().toISOString();
+        void persistJob(job);
+      })
+      .catch((error: unknown) => {
+        job.stage = 'FAILED';
+        job.error = error instanceof Error ? error.message : String(error);
+        job.message = job.error;
+        job.updatedAt = new Date().toISOString();
+        void persistJob(job);
+      });
+    return reply.code(202).send({ id: newId });
+  } catch {
+    return reply
+      .code(404)
+      .send({ error: 'No se encontraron los datos editables de esa composición' });
+  }
+});
+
+app.get('/api/runs/current', async (_request, reply) => {
+  const recent = [...jobs.values()].at(-1);
+  if (!recent) return reply.code(404).send({ error: 'No hay una ejecución activa' });
+  return { id: recent.id, stage: recent.stage, message: recent.message };
+});
+app.get('/api/runs/:id', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const job = jobs.get(id) ?? (CompositionId.safeParse(id).success ? await archivedJob(id) : null);
+  if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
+  let storyboard: unknown;
+  let manifest: unknown;
+  if (job.stage === 'AWAITING_APPROVAL') {
+    try {
+      storyboard = JSON.parse(
+        await readFile(path.join(job.output, 'direction/storyboard.json'), 'utf8'),
+      );
+    } catch {
+      /* still being flushed */
+    }
+  }
+  if (job.stage === 'COMPLETED') {
+    try {
+      manifest = JSON.parse(await readFile(path.join(job.output, 'manifest.json'), 'utf8'));
+    } catch {
+      /* completion state is settling */
+    }
+  }
+  return {
+    id: job.id,
+    stage: job.stage,
+    message: job.message,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt,
+    events: job.events,
+    error: job.error,
+    storyboard,
+    manifest,
+  };
+});
+app.post('/api/runs/:id/approve', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const job = jobs.get(id);
+  if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
+  if (!job.approval)
+    return reply.code(409).send({ error: 'La ejecución no está esperando aprobación' });
+  const approval = job.approval;
+  delete job.approval;
+  approval.resolve(true);
+  return { ok: true };
+});
+app.post('/api/runs/:id/cancel', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const job = jobs.get(id);
+  if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
+  if (!job.approval)
+    return reply.code(409).send({ error: 'Solo se puede cancelar en el punto de aprobación' });
+  const approval = job.approval;
+  delete job.approval;
+  approval.resolve(false);
+  return { ok: true };
+});
+app.get('/api/runs/:id/video', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const job = jobs.get(id) ?? (CompositionId.safeParse(id).success ? await archivedJob(id) : null);
+  if (!job || job.stage !== 'COMPLETED')
+    return reply.code(404).send({ error: 'Video no disponible' });
+  const video = path.join(job.output, 'trailers/tobias-showcase.mp4');
+  reply.type('video/mp4').header('Content-Disposition', 'inline; filename="tobias-showcase.mp4"');
+  return reply.send(createReadStream(video));
+});
+
+await app.register(fastifyStatic, {
+  root: path.resolve('apps/studio/dist'),
+  setHeaders(response) {
+    response.setHeader('Cache-Control', 'no-store, max-age=0');
+  },
+});
+app.setNotFoundHandler((request, reply) =>
+  request.url.startsWith('/api/')
+    ? reply.code(404).send({ error: 'Not found' })
+    : reply.sendFile('index.html'),
+);
+await app.listen({ host: '127.0.0.1', port });
+console.log(`tobIAs Studio: ${origin}`);

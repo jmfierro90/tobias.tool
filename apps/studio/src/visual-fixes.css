@@ -1,0 +1,21 @@
+.progress-item {
+  padding: 0 14px 18px 0;
+}
+
+.progress-item::after {
+  top: auto;
+  bottom: 4px;
+  left: 0;
+  right: 14px;
+}
+
+.live-status.completed {
+  border-color: #285b4c;
+  background: #0d1916;
+  color: #77e1bd;
+}
+
+.live-status.completed > span {
+  background: #12372e;
+  color: #77e1bd;
+}
