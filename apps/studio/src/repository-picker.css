@@ -55,10 +55,27 @@
 .github-repos {
   display: grid;
   gap: 7px;
-  max-height: 280px;
-  overflow: auto;
 }
-.github-repos > button {
+.github-repo-select {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.github-repo-select label {
+  min-width: 0;
+}
+.github-repo-select select {
+  width: 100%;
+  margin-top: 7px;
+}
+.github-repo-select .secondary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.github-repo-detail {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -68,21 +85,17 @@
   border: 1px solid #293346;
   border-radius: 10px;
   padding: 11px;
-  cursor: pointer;
 }
-.github-repos > button:hover {
-  border-color: #5872ae;
-}
-.github-repos span,
-.github-repos b,
-.github-repos small {
+.github-repo-detail span,
+.github-repo-detail b,
+.github-repo-detail small {
   display: block;
 }
-.github-repos small {
+.github-repo-detail small {
   color: #8d99ad;
   margin-top: 4px;
 }
-.github-repos em {
+.github-repo-detail em {
   font-style: normal;
   color: #9eb5ff;
   font-size: 12px;
@@ -94,7 +107,10 @@
   .repo-source-row {
     grid-template-columns: 1fr;
   }
-  .github-repos > button {
+  .github-repo-select {
+    grid-template-columns: 1fr;
+  }
+  .github-repo-detail {
     align-items: flex-start;
     gap: 10px;
   }

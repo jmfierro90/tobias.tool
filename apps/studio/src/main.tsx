@@ -852,6 +852,7 @@ function CreateForm({
     [localRepo, setLocalRepo] = useState(workspace),
     [repoMode, setRepoMode] = useState<'local' | 'git' | 'github'>('local'),
     [gitUrl, setGitUrl] = useState(''),
+    [githubUrl, setGithubUrl] = useState(''),
     [provider, setProvider] = useState(chatgpt.sharing ? 'chatgpt' : 'mock'),
     chosen = choices.find((x) => x.id === provider) ?? choices[0]!,
     [model, setModel] = useState(chosen.defaultModel),
@@ -878,6 +879,7 @@ function CreateForm({
     enabled: repoMode === 'github',
     retry: false,
   });
+  const selectedGithub = github.data?.find((repository) => repository.url === githubUrl);
   useEffect(() => setLocalRepo(workspace), [workspace]);
   useEffect(() => {
     setRepo(repoMode === 'local' ? localRepo : '');
@@ -970,20 +972,49 @@ function CreateForm({
             <div className="github-repos">
               {github.isLoading && <p>Cargando tus repositorios…</p>}
               {github.error && <p className="error">{github.error.message}</p>}
-              {github.data?.map((repository) => (
-                <button
-                  type="button"
-                  key={repository.nameWithOwner}
-                  disabled={clone.isPending}
-                  onClick={() => clone.mutate(repository.url)}
-                >
+              {github.data && (
+                <div className="github-repo-select">
+                  <label>
+                    Repositorio de GitHub
+                    <select
+                      value={githubUrl}
+                      disabled={clone.isPending}
+                      onChange={(event) => {
+                        setGithubUrl(event.target.value);
+                        setRepo('');
+                      }}
+                    >
+                      <option value="">Elegí un repositorio…</option>
+                      {github.data.map((repository) => (
+                        <option value={repository.url} key={repository.nameWithOwner}>
+                          {repository.nameWithOwner} · {repository.isPrivate ? 'Privado' : 'Público'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={!githubUrl || clone.isPending}
+                    onClick={() => clone.mutate(githubUrl)}
+                  >
+                    {clone.isPending ? <LoaderCircle className="spin" /> : <GitBranch />}
+                    Clonar repositorio
+                  </button>
+                </div>
+              )}
+              {selectedGithub && (
+                <div className="github-repo-detail">
                   <span>
-                    <b>{repository.nameWithOwner}</b>
-                    <small>{repository.description || 'Sin descripción'}</small>
+                    <b>{selectedGithub.nameWithOwner}</b>
+                    <small>{selectedGithub.description || 'Sin descripción'}</small>
                   </span>
-                  <em>{repository.isPrivate ? 'Privado' : 'Público'}</em>
-                </button>
-              ))}
+                  <em>{selectedGithub.isPrivate ? 'Privado' : 'Público'}</em>
+                </div>
+              )}
+              {github.data?.length === 0 && (
+                <p>No hay repositorios autorizados para esta instalación.</p>
+              )}
             </div>
           )}
           {(pickLocal.error || clone.error) && (
