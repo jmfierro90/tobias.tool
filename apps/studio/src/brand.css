@@ -1,5 +1,9 @@
 .brand {
   gap: 4px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
 }
 
 header {

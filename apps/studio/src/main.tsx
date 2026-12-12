@@ -15,7 +15,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   ArrowUpRight,
   Check,
   Clapperboard,
@@ -248,7 +247,8 @@ function App() {
     <main>
       <Header
         view={view}
-        back={() => go(view === 'run' ? 'create' : 'providers')}
+        home={() => go('providers')}
+        create={() => go('create')}
         openSettings={openSettings}
         openLibrary={() => go('library')}
       />
@@ -273,7 +273,6 @@ function App() {
           }
           configure={openSettings}
           start={() => go('create')}
-          library={() => go('library')}
         />
       )}
       {view === 'create' && (
@@ -337,44 +336,42 @@ function Landing({
   label,
   configure,
   start,
-  library,
 }: {
   connected: boolean;
   label: string;
   configure: () => void;
   start: () => void;
-  library: () => void;
 }) {
   return (
     <section className="landing">
-      <p className="eyebrow">DASHBOARD LOCAL</p>
-      <h1>
-        Tu espacio
-        <br />
-        de trabajo.
-      </h1>
-      <p className="lead">
-        Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para compartir.
-      </p>
-      <div className={`connection-check ${connected ? 'ready' : ''}`}>
-        <span>{connected ? <Check /> : <Settings />}</span>
-        <div>
-          <b>{connected ? 'Conexión lista' : 'Configuración pendiente'}</b>
-          <small>{label}</small>
+      <div className="landing-copy">
+        <p className="eyebrow">DASHBOARD LOCAL</p>
+        <h1>
+          Tu espacio
+          <br />
+          de trabajo.
+        </h1>
+        <p className="lead">
+          Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para compartir.
+        </p>
+        <div className={`connection-check ${connected ? 'ready' : ''}`}>
+          <span>{connected ? <Check /> : <Settings />}</span>
+          <div>
+            <b>{connected ? 'Conexión lista' : 'Configuración pendiente'}</b>
+            <small>{label}</small>
+          </div>
+          <button className="secondary" onClick={configure}>
+            {connected ? 'Administrar' : 'Configurar'}
+          </button>
         </div>
-        <button className="secondary" onClick={configure}>
-          {connected ? 'Administrar' : 'Configurar'}
-        </button>
       </div>
-      <div className="dashboard-actions">
-        <button className="primary landing-start" onClick={start}>
-          <Clapperboard size={18} /> Nueva composición
-        </button>
-        <button className="secondary landing-start" onClick={library}>
-          <LibraryBig size={18} /> Ver composiciones
-        </button>
-        <button className="secondary landing-start" onClick={configure}>
-          <Settings size={18} /> Configuración
+      <div className="landing-cta-column">
+        <button className="landing-cta" onClick={start}>
+          <Clapperboard size={36} />
+          <span>
+            <strong>¡Empecemos!</strong>
+            <small>Crear una nueva composición</small>
+          </span>
         </button>
       </div>
     </section>
@@ -584,18 +581,20 @@ function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: (
 }
 function Header({
   view,
-  back,
+  home,
+  create,
   openSettings,
   openLibrary,
 }: {
   view: string;
-  back: () => void;
+  home: () => void;
+  create: () => void;
   openSettings: () => void;
   openLibrary: () => void;
 }) {
   return (
     <header>
-      <div className="brand">
+      <button className="brand" onClick={home} aria-label="Ir al inicio">
         <img
           className="brand-logo"
           src="/assets/tobias-avatar-logo.png"
@@ -605,16 +604,14 @@ function Header({
         <span>
           tob<span>IA</span>s
         </span>
-      </div>
+      </button>
       <div className="header-actions">
-        <button className="back" onClick={openLibrary}>
+        <button className={`back ${view === 'library' ? 'active' : ''}`} onClick={openLibrary}>
           <LibraryBig size={17} /> Composiciones
         </button>
-        {view !== 'providers' && (
-          <button className="back" onClick={back}>
-            <ArrowLeft size={16} /> Volver
-          </button>
-        )}
+        <button className={`back ${view === 'create' ? 'active' : ''}`} onClick={create}>
+          <Clapperboard size={17} /> Nueva
+        </button>
         <button className="settings-trigger" onClick={openSettings}>
           <Settings size={17} /> Configuración
         </button>

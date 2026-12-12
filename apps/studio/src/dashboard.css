@@ -1,7 +1,76 @@
-.dashboard-actions {
+.landing {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr);
+  align-items: center;
+  gap: clamp(44px, 7vw, 100px);
+}
+
+.header-actions .back {
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+
+.header-actions .back:hover,
+.header-actions .back.active {
+  background: #151b26;
+  color: #f2f5ff;
+}
+
+.header-actions .back.active {
+  box-shadow: inset 0 0 0 1px #35425a;
+}
+
+.landing-copy {
+  min-width: 0;
+}
+
+.landing-cta-column {
+  min-height: 390px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: stretch;
+}
+
+.landing-cta {
+  width: 100%;
+  min-height: 390px;
+  padding: 42px;
+  border: 1px solid #7089ca;
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 80% 15%, rgba(154, 177, 255, .32), transparent 38%),
+    linear-gradient(145deg, #253969, #17233f 60%, #111827);
+  color: #f5f7ff;
+  box-shadow: 0 28px 80px rgba(10, 28, 70, .38);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.landing-cta:hover {
+  transform: translateY(-5px);
+  border-color: #adc0ff;
+  box-shadow: 0 34px 100px rgba(29, 65, 147, .48);
+}
+
+.landing-cta span,
+.landing-cta strong,
+.landing-cta small {
+  display: block;
+}
+
+.landing-cta strong {
+  font: 650 clamp(38px, 4vw, 58px)/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  letter-spacing: -.045em;
+}
+
+.landing-cta small {
+  margin-top: 12px;
+  color: #c3d0f5;
+  font-size: 15px;
 }
 
 .settings-page {
@@ -59,13 +128,28 @@
 }
 
 @media (max-width: 720px) {
+  .landing {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .landing-cta-column,
+  .landing-cta {
+    min-height: 250px;
+  }
+  .header-actions {
+    gap: 3px;
+  }
+  .header-actions .back,
+  .header-actions .settings-trigger {
+    padding-inline: 9px;
+  }
+  .header-actions .back {
+    font-size: 0;
+  }
+  .header-actions .back svg {
+    margin: 0;
+  }
   .local-preferences {
     grid-template-columns: 1fr;
-  }
-  .dashboard-actions {
-    width: 100%;
-  }
-  .dashboard-actions > * {
-    width: 100%;
   }
 }
