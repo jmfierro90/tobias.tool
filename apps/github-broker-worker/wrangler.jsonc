@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "tobias-github-broker",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "9fc84ab3-0e1a-486a-b6c0-44b9b274cfc8",
       "migrations_dir": "migrations"
     }
   ]

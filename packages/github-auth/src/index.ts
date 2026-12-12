@@ -4,6 +4,7 @@ import { AsyncEntry } from '@napi-rs/keyring';
 const service = 'tobias-showcase-directoir';
 const sessionEntry = new AsyncEntry(service, 'github-app-session');
 const pendingEntry = new AsyncEntry(service, 'github-app-pending');
+const defaultBrokerUrl = 'https://tobias-github-broker.jmfierro90.workers.dev';
 type BrokerSession = { token: string; brokerUrl: string };
 type PendingConnection = { state: string; verifier: string; brokerUrl: string };
 
@@ -11,7 +12,7 @@ async function stored(entry: AsyncEntry) {
   try { return await entry.getPassword(); } catch { return null; }
 }
 function brokerUrl() {
-  return (process.env.TOBIAS_GITHUB_BROKER_URL || '').trim().replace(/\/$/, '');
+  return (process.env.TOBIAS_GITHUB_BROKER_URL || defaultBrokerUrl).trim().replace(/\/$/, '');
 }
 function parse<T>(value: string | null): T | null {
   if (!value) return null;

@@ -167,6 +167,10 @@ export default {
     try {
       const url = new URL(request.url), route = `${request.method} ${url.pathname}`;
       if (route === 'GET /health') return json({ ok: true });
+      if (route === 'GET /health/github') {
+        const application = await github<{ slug: string }>(env, '/app');
+        return json({ ok: true, slug: application.slug });
+      }
       if (route === 'POST /v1/github/sessions') return await createSession(request, env);
       if (route === 'GET /v1/github/callback') return await callback(url, env);
       if (route === 'POST /v1/github/exchange') return await exchange(request, env);

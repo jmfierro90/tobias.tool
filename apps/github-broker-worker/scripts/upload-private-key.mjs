@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-const source = process.argv[2];
+const source = process.argv.slice(2).find((argument) => argument !== '--');
 if (!source) throw new Error('Uso: pnpm cloudflare:key <ruta-al-pem-descargado-de-github>');
 const pem = await readFile(path.resolve(source), 'utf8');
 const pkcs8 = createPrivateKey(pem).export({ type: 'pkcs8', format: 'pem' });
-const command = process.platform === 'win32' ? 'corepack.cmd' : 'corepack';
-const child = spawn(command, ['pnpm', 'exec', 'wrangler', 'secret', 'put', 'GITHUB_PRIVATE_KEY', '--config', 'apps/github-broker-worker/wrangler.jsonc'], {
+const wrangler = path.resolve('node_modules', 'wrangler', 'bin', 'wrangler.js');
+const child = spawn(process.execPath, [wrangler, 'secret', 'put', 'GITHUB_PRIVATE_KEY', '--config', 'apps/github-broker-worker/wrangler.jsonc'], {
   stdio: ['pipe', 'inherit', 'inherit'],
   windowsHide: true,
 });
