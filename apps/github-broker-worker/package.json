@@ -1,5 +1,5 @@
 {
-  "name": "@tobias/github-broker",
+  "name": "@tobias/github-broker-worker",
   "private": true,
   "type": "module"
 }

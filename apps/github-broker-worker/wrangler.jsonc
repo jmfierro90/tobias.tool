@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "tobias-github-broker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "GITHUB_APP_ID": "6187729",
+    "GITHUB_APP_SLUG": "tobias-showcase-directoir"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tobias-github-broker",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
