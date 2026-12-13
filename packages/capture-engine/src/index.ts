@@ -14,6 +14,11 @@ export type CaptureResult = {
 // Browser recording is intentionally lighter than delivery resolution. Chromium's
 // real-time VP9 recorder otherwise drops visual updates on animation-heavy pages.
 export const captureProfile = { width: 1280, height: 720, fps: 30 } as const;
+export const interactionProfile = {
+  navigationTimeoutMs: 8_000,
+  networkSettleTimeoutMs: 2_500,
+  animationSettleTimeoutMs: 6_000,
+} as const;
 
 export async function captureScenes(
   scenes: ScenePlan[],
@@ -58,7 +63,7 @@ export async function captureScenes(
         if (index === 0 || current === 'about:blank' || explicitDifferentRoute) {
           await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
           await page.evaluate(() => document.fonts.ready);
-          await page.waitForTimeout(450);
+          await settlePage(page);
         }
 
         for (const action of scene.actions) {
@@ -68,18 +73,30 @@ export async function captureScenes(
           }
           const locator = resolveLocator(page, action.locator);
           if (action.type === 'click') {
+            await waitForFiniteAnimations(page);
             await locator.hover({ timeout: 10_000 });
-            await page.waitForTimeout(220);
+            await waitForFiniteAnimations(page);
+            const href = await locator.getAttribute('href').catch(() => null);
+            const expectedUrl = href ? new URL(href, page.url()).href : null;
             await locator.click({ timeout: 10_000 });
-            await page.waitForTimeout(380);
+            if (expectedUrl && new URL(expectedUrl).origin === allowedOrigin)
+              await page
+                .waitForURL(expectedUrl, {
+                  waitUntil: 'domcontentloaded',
+                  timeout: interactionProfile.navigationTimeoutMs,
+                })
+                .catch(() => undefined);
+            await settlePage(page);
           }
           if (action.type === 'hover') {
+            await waitForFiniteAnimations(page);
             await locator.hover({ timeout: 10_000 });
-            await page.waitForTimeout(350);
+            await waitForFiniteAnimations(page);
           }
           if (action.type === 'fill') {
+            await waitForFiniteAnimations(page);
             await locator.fill(action.value, { timeout: 10_000 });
-            await page.waitForTimeout(300);
+            await waitForFiniteAnimations(page);
           }
           if (action.type === 'waitForVisible')
             await locator.waitFor({ state: 'visible', timeout: action.timeoutMs });
@@ -112,6 +129,30 @@ export async function captureScenes(
     await browser.close();
   }
   return results.map((result) => ({ ...result, video: result.success ? videoPath : '' }));
+}
+
+async function settlePage(page: Page) {
+  await page
+    .waitForLoadState('networkidle', { timeout: interactionProfile.networkSettleTimeoutMs })
+    .catch(() => undefined);
+  await waitForFiniteAnimations(page);
+}
+
+async function waitForFiniteAnimations(page: Page) {
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .filter((animation) => {
+            if (animation.playState !== 'running') return false;
+            const iterations = animation.effect?.getComputedTiming().iterations;
+            return iterations !== Number.POSITIVE_INFINITY;
+          }).length === 0,
+      undefined,
+      { timeout: interactionProfile.animationSettleTimeoutMs, polling: 50 },
+    )
+    .catch(() => undefined);
 }
 
 function resolveLocator(
