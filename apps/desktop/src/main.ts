@@ -21,6 +21,7 @@ async function waitForStudio() {
 async function createWindow() {
   const root = app.getAppPath();
   const apiEntry = path.join(root, 'dist', 'apps', 'api', 'src', 'index.js');
+  const appIcon = path.join(root, 'apps', 'studio', 'dist', 'assets', 'tobias-avatar-logo.png');
   api = spawn(process.execPath, [apiEntry], {
     cwd: root,
     windowsHide: true,
@@ -46,6 +47,7 @@ async function createWindow() {
     minHeight: 700,
     backgroundColor: '#080a0e',
     title: 'tobIAs',
+    icon: appIcon,
     show: false,
     webPreferences: {
       contextIsolation: true,
@@ -64,6 +66,7 @@ async function createWindow() {
 const lock = app.requestSingleInstanceLock();
 if (!lock) app.quit();
 else {
+  app.setAppUserModelId('tools.tobias.studio');
   app.on('second-instance', () => {
     const window = BrowserWindow.getAllWindows()[0];
     if (window) {

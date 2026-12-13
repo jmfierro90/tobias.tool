@@ -55,11 +55,14 @@
       }
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/tobias.ico"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/tobias.ico",
+      "uninstallerIcon": "build/tobias.ico"
     }
   },
   "dependencies": {

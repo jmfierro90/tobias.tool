@@ -1,0 +1,16 @@
+{
+  "name": "tobIAs — Showcase Directoir",
+  "short_name": "tobIAs",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080a0e",
+  "theme_color": "#080a0e",
+  "icons": [
+    {
+      "src": "/assets/tobias-avatar-logo.png",
+      "sizes": "1086x1448",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
