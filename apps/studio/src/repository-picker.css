@@ -61,9 +61,12 @@
 }
 .github-repo-select {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-items: end;
+}
+.repo-source-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .github-repo-field {
   position: relative;
@@ -127,7 +130,7 @@
   text-align: left;
 }
 .github-repo-menu button:hover,
-.github-repo-menu button[aria-selected="true"] {
+.github-repo-menu button[aria-selected='true'] {
   background: #1a2333;
 }
 .github-repo-select .secondary {
@@ -214,7 +217,13 @@
   grid-column: 1/-1;
   color: #8d99ad;
 }
-.github-client-setup small a{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:#9eb5ff}
+.github-client-setup small a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: #9eb5ff;
+}
 .github-connect {
   display: flex;
   align-items: center;

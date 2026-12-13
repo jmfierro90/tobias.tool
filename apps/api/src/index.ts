@@ -6,7 +6,10 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { Storyboard, type Storyboard as StoryboardData } from '../../../packages/contracts/src/index.js';
+import {
+  Storyboard,
+  type Storyboard as StoryboardData,
+} from '../../../packages/contracts/src/index.js';
 import {
   deleteCredential,
   getCredential,
@@ -61,7 +64,8 @@ async function localSettings(): Promise<LocalSettings> {
 const pending = new Map<string, { verifier: string; createdAt: number }>();
 type RunRequest = {
   url: string;
-  repo: string;
+  repo?: string | undefined;
+  repositoryUrl?: string | undefined;
   provider: 'mock' | 'chatgpt' | 'openrouter' | 'openai' | 'anthropic' | 'google';
   model: string;
   targetDurationSeconds: number;
@@ -222,6 +226,20 @@ async function cloneRepository(url: string, token?: string | null) {
   }
 }
 
+async function prepareRepository(
+  input: RunRequest,
+  updateProgress: (event: ProgressEvent) => void,
+) {
+  if (input.repo) return input.repo;
+  if (!input.repositoryUrl) throw new Error('No se pudo preparar el repositorio autorizado');
+  updateProgress({
+    stage: 'VALIDATING_INPUT',
+    message: 'Preparando el repositorio autorizado para analizar código y documentación',
+    timestamp: new Date().toISOString(),
+  });
+  return cloneRepository(input.repositoryUrl, await githubToken());
+}
+
 app.post('/api/repositories/clone', async (request, reply) => {
   const parsed = z.object({ url: GitRepository }).safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
@@ -354,23 +372,28 @@ app.get('/api/providers/openrouter/oauth/callback', async (request, reply) => {
   return reply.redirect('/?connected=openrouter');
 });
 
-const RunInput = z.object({
-  url: z
-    .string()
-    .url()
-    .refine(
-      (value) => ['http:', 'https:'].includes(new URL(value).protocol),
-      'La URL debe usar HTTP(S)',
-    ),
-  repo: z.string().min(1).max(2000),
-  provider: z.union([
-    z.literal('mock'),
-    z.literal('chatgpt'),
-    z.enum(['openrouter', 'openai', 'anthropic', 'google']),
-  ]),
-  model: z.string().min(1).max(200),
-  targetDurationSeconds: z.number().int().min(5).max(120),
-});
+const RunInput = z
+  .object({
+    url: z
+      .string()
+      .url()
+      .refine(
+        (value) => ['http:', 'https:'].includes(new URL(value).protocol),
+        'La URL debe usar HTTP(S)',
+      ),
+    repo: z.string().min(1).max(2000).optional(),
+    repositoryUrl: GitRepository.optional(),
+    provider: z.union([
+      z.literal('mock'),
+      z.literal('chatgpt'),
+      z.enum(['openrouter', 'openai', 'anthropic', 'google']),
+    ]),
+    model: z.string().min(1).max(200),
+    targetDurationSeconds: z.number().int().min(5).max(120),
+  })
+  .refine((input) => Boolean(input.repo) !== Boolean(input.repositoryUrl), {
+    message: 'Elegí una carpeta local o un repositorio remoto',
+  });
 
 async function persistJob(job: RunJob) {
   await mkdir(job.output, { recursive: true });
@@ -422,24 +445,29 @@ app.post('/api/runs', async (request, reply) => {
     };
   jobs.set(id, job);
   await persistJob(job);
-  void runPipeline(
-    {
-      ...parsed.data,
-      output,
-      autoApprove: false,
-      requestApproval: () =>
-        new Promise<StoryboardData | false>((resolve) => {
-          job.approval = { resolve };
-        }),
-    },
-    (event) => {
-      job.stage = event.stage;
-      job.message = event.message;
-      job.updatedAt = event.timestamp;
-      job.events.push(event);
-      void persistJob(job);
-    },
-  )
+  const updateProgress = (event: ProgressEvent) => {
+    job.stage = event.stage;
+    job.message = event.message;
+    job.updatedAt = event.timestamp;
+    job.events.push(event);
+    void persistJob(job);
+  };
+  void (async () => {
+    const repo = await prepareRepository(parsed.data, updateProgress);
+    return runPipeline(
+      {
+        ...parsed.data,
+        repo,
+        output,
+        autoApprove: false,
+        requestApproval: () =>
+          new Promise<StoryboardData | false>((resolve) => {
+            job.approval = { resolve };
+          }),
+      },
+      updateProgress,
+    );
+  })()
     .then((result) => {
       job.result = result;
       job.stage = result.stage;
@@ -561,26 +589,31 @@ app.post('/api/compositions/:id/revise', async (request, reply) => {
     };
     jobs.set(newId, job);
     await persistJob(job);
-    void runPipeline(
-      {
-        ...source.input,
-        output,
-        autoApprove: false,
-        revisionPrompt: body.data.prompt,
-        previousStoryboard,
-        requestApproval: () =>
-          new Promise<StoryboardData | false>((resolve) => {
-            job.approval = { resolve };
-          }),
-      },
-      (event) => {
-        job.stage = event.stage;
-        job.message = event.message;
-        job.updatedAt = event.timestamp;
-        job.events.push(event);
-        void persistJob(job);
-      },
-    )
+    const updateProgress = (event: ProgressEvent) => {
+      job.stage = event.stage;
+      job.message = event.message;
+      job.updatedAt = event.timestamp;
+      job.events.push(event);
+      void persistJob(job);
+    };
+    void (async () => {
+      const repo = await prepareRepository(source.input, updateProgress);
+      return runPipeline(
+        {
+          ...source.input,
+          repo,
+          output,
+          autoApprove: false,
+          revisionPrompt: body.data.prompt,
+          previousStoryboard,
+          requestApproval: () =>
+            new Promise<StoryboardData | false>((resolve) => {
+              job.approval = { resolve };
+            }),
+        },
+        updateProgress,
+      );
+    })()
       .then((result) => {
         job.result = result;
         job.stage = result.stage;
@@ -649,9 +682,13 @@ app.post('/api/runs/:id/approve', async (request, reply) => {
   if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
   if (!job.approval)
     return reply.code(409).send({ error: 'La ejecución no está esperando aprobación' });
-  const storyboard = Storyboard.safeParse((request.body as { storyboard?: unknown } | undefined)?.storyboard);
+  const storyboard = Storyboard.safeParse(
+    (request.body as { storyboard?: unknown } | undefined)?.storyboard,
+  );
   if (!storyboard.success)
-    return reply.code(400).send({ error: storyboard.error.issues[0]?.message ?? 'Storyboard inválido' });
+    return reply
+      .code(400)
+      .send({ error: storyboard.error.issues[0]?.message ?? 'Storyboard inválido' });
   const approval = job.approval;
   delete job.approval;
   approval.resolve(storyboard.data);

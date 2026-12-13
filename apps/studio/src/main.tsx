@@ -553,7 +553,7 @@ function GitHubCard({ state }: { state: GitHubState }) {
       </div>
       <p className="connection-card-description">
         {state.connected
-          ? 'tobIAs puede listar y clonar los repositorios que autorizaste.'
+          ? 'tobIAs puede analizar el código y la documentación de los repositorios que autorizaste.'
           : 'Autorizá tu cuenta para elegir repositorios públicos, privados y de organizaciones.'}
       </p>
       {state.connected && (
@@ -911,15 +911,6 @@ function CreateForm({
       setRepo(selected.path);
     },
   });
-  const clone = useMutation({
-    mutationFn: (repositoryUrl: string) =>
-      json<{ path: string }>('/api/repositories/clone', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: repositoryUrl }),
-      }),
-    onSuccess: (selected) => setRepo(selected.path),
-  });
   const github = useQuery<GitHubRepository[]>({
     queryKey: ['github-repositories'],
     queryFn: () => json('/api/repositories/github'),
@@ -927,6 +918,9 @@ function CreateForm({
     retry: false,
   });
   const selectedGithub = github.data?.find((repository) => repository.url === githubUrl);
+  const repositoryUrl = repoMode === 'git' ? gitUrl : repoMode === 'github' ? githubUrl : '';
+  const repositoryReady =
+    repoMode === 'local' ? Boolean(repo) : repositoryUrl.startsWith('https://');
   useEffect(() => setLocalRepo(workspace), [workspace]);
   useEffect(() => {
     setRepo(repoMode === 'local' ? localRepo : '');
@@ -940,7 +934,13 @@ function CreateForm({
       json<{ id: string }>('/api/runs', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url, repo, provider, model, targetDurationSeconds: duration }),
+        body: JSON.stringify({
+          url,
+          ...(repoMode === 'local' ? { repo } : { repositoryUrl }),
+          provider,
+          model,
+          targetDurationSeconds: duration,
+        }),
       }),
     onSuccess: (d) => created(d.id),
   });
@@ -997,22 +997,13 @@ function CreateForm({
             </div>
           )}
           {repoMode === 'git' && (
-            <div className="repo-source-row">
+            <div className="repo-source-row repo-source-single">
               <input
                 value={gitUrl}
                 onChange={(event) => setGitUrl(event.target.value)}
                 placeholder="https://github.com/usuario/repositorio.git"
                 aria-label="URL HTTPS del repositorio Git"
               />
-              <button
-                type="button"
-                className="secondary"
-                disabled={!gitUrl.startsWith('https://') || clone.isPending}
-                onClick={() => clone.mutate(gitUrl)}
-              >
-                {clone.isPending ? <LoaderCircle className="spin" /> : <GitBranch />}
-                Clonar
-              </button>
             </div>
           )}
           {repoMode === 'github' && (
@@ -1028,7 +1019,6 @@ function CreateForm({
                       className="github-repo-trigger"
                       aria-haspopup="listbox"
                       aria-expanded={githubMenu}
-                      disabled={clone.isPending}
                       onClick={() => setGithubMenu((open) => !open)}
                     >
                       <b>{selectedGithub?.name ?? 'Elegí un repositorio…'}</b>
@@ -1045,7 +1035,6 @@ function CreateForm({
                             key={repository.nameWithOwner}
                             onClick={() => {
                               setGithubUrl(repository.url);
-                              setRepo('');
                               setGithubMenu(false);
                             }}
                           >
@@ -1056,15 +1045,6 @@ function CreateForm({
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={!githubUrl || clone.isPending}
-                    onClick={() => clone.mutate(githubUrl)}
-                  >
-                    {clone.isPending ? <LoaderCircle className="spin" /> : <GitBranch />}
-                    Clonar repositorio
-                  </button>
                 </div>
               )}
               {selectedGithub && (
@@ -1081,13 +1061,13 @@ function CreateForm({
               )}
             </div>
           )}
-          {(pickLocal.error || clone.error) && (
-            <p className="error">{(pickLocal.error || clone.error)?.message}</p>
-          )}
-          {repoMode !== 'local' && repo && (
+          {pickLocal.error && <p className="error">{pickLocal.error.message}</p>}
+          {repoMode !== 'local' && repositoryReady && (
             <p className="repo-selected">
-              <Check size={15} /> Listo para analizar:{' '}
-              {repoMode === 'github' ? (selectedGithub?.name ?? 'Repositorio clonado') : gitUrl}
+              <Check size={15} /> Listo para analizar código y documentación:{' '}
+              {repoMode === 'github'
+                ? (selectedGithub?.name ?? 'Repositorio seleccionado')
+                : gitUrl}
             </p>
           )}
         </fieldset>
@@ -1124,7 +1104,7 @@ function CreateForm({
         {create.error && <p className="error">{create.error.message}</p>}
         <button
           className="primary launch"
-          disabled={create.isPending || !url || !repo}
+          disabled={create.isPending || !url || !repositoryReady}
           onClick={() => create.mutate()}
         >
           {create.isPending ? <LoaderCircle className="spin" /> : <Clapperboard />} Analizar y crear

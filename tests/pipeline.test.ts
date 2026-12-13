@@ -58,3 +58,13 @@ describe('connection brand marks', () =>
       '<title>GitHub</title>',
     );
   }));
+describe('remote repository flow', () =>
+  it('prepares the selected repository automatically and exposes no clone button', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    expect(studio).not.toContain('Clonar repositorio');
+    expect(studio).not.toContain('>Clonar<');
+    expect(studio).toContain('{ repositoryUrl }');
+    expect(api).toContain('return cloneRepository(input.repositoryUrl, await githubToken())');
+    expect(api.match(/prepareRepository\(/g)?.length).toBeGreaterThanOrEqual(3);
+  }));
