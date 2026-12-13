@@ -236,8 +236,15 @@ function App() {
       onSettled: () => qc.invalidateQueries({ queryKey: ['chatgpt'] }),
     }),
     go = (v: 'providers' | 'create' | 'run' | 'library') => {
-      setView(v);
-      scrollTo({ top: 0, behavior: 'smooth' });
+      const navigate = () => {
+        setView(v);
+        scrollTo({ top: 0, behavior: 'instant' });
+      };
+      const transitionDocument = document as Document & {
+        startViewTransition?: (update: () => void) => unknown;
+      };
+      if (transitionDocument.startViewTransition) transitionDocument.startViewTransition(navigate);
+      else navigate();
     };
   const openSettings = async () => {
     await Promise.all([
@@ -397,17 +404,26 @@ function SettingsModal({
   select: (p: Provider) => void;
   remove: (id: string) => Promise<unknown>;
 }) {
+  const [closing, setClosing] = useState(false);
+  const requestClose = (after?: () => void) => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      close();
+      after?.();
+    }, 180);
+  };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [close]);
+  }, [close, closing]);
   return (
     <div
-      className="backdrop settings-backdrop"
-      onMouseDown={(event) => event.target === event.currentTarget && close()}
+      className={`backdrop settings-backdrop ${closing ? 'modal-closing' : ''}`}
+      onMouseDown={(event) => event.target === event.currentTarget && requestClose()}
     >
       <div className="settings-modal">
         <div className="settings-head">
@@ -418,7 +434,7 @@ function SettingsModal({
               Elegí cómo tobIAs genera la dirección creativa. Toda la ejecución permanece local.
             </p>
           </div>
-          <button className="close" onClick={close} aria-label="Cerrar configuración">
+          <button className="close" onClick={() => requestClose()} aria-label="Cerrar configuración">
             <X />
           </button>
         </div>
@@ -437,8 +453,7 @@ function SettingsModal({
                 p={p}
                 i={i}
                 select={(provider) => {
-                  close();
-                  select(provider);
+                  requestClose(() => select(provider));
                 }}
                 remove={remove}
               />
@@ -1298,20 +1313,32 @@ function CredentialDialog({
   close: () => void;
   saved: () => void;
 }) {
-  const [key, setKey] = useState(''),
-    save = useMutation({
+  const [key, setKey] = useState('');
+  const [closing, setClosing] = useState(false);
+  const requestClose = (after?: () => void) => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => {
+      close();
+      after?.();
+    }, 180);
+  };
+  const save = useMutation({
       mutationFn: () =>
         json(`/api/providers/${provider.id}/credential`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ apiKey: key }),
         }),
-      onSuccess: saved,
+      onSuccess: () => requestClose(saved),
     });
   return (
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div
+      className={`backdrop ${closing ? 'modal-closing' : ''}`}
+      onMouseDown={(e) => e.target === e.currentTarget && requestClose()}
+    >
       <div className="dialog">
-        <button className="close" onClick={close}>
+        <button className="close" onClick={() => requestClose()}>
           <X />
         </button>
         <div className={`provider-icon ${provider.id}`}>{provider.name.slice(0, 2)}</div>

@@ -19,6 +19,7 @@ main:has(> .landing) {
 .header-actions .back {
   padding: 9px 12px;
   border-radius: 9px;
+  transition: color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
 
 .header-actions .back:hover,
@@ -29,6 +30,82 @@ main:has(> .landing) {
 
 .header-actions .back.active {
   box-shadow: inset 0 0 0 1px #35425a;
+  transform: translateY(-1px);
+}
+
+.header-actions .back:active,
+.settings-trigger:active,
+.brand:active {
+  transform: scale(.96);
+}
+
+.settings-trigger {
+  transition: border-color .18s ease, color .18s ease, background-color .18s ease, transform .18s ease;
+}
+
+.settings-trigger:hover {
+  background: #151b26;
+}
+
+.backdrop {
+  animation: modal-backdrop-in 180ms ease-out both;
+}
+
+.dialog,
+.settings-modal {
+  animation: modal-panel-in 240ms cubic-bezier(.16, 1, .3, 1) both;
+  transform-origin: 50% 35%;
+}
+
+.backdrop.modal-closing {
+  animation: modal-backdrop-out 180ms ease-in both;
+  pointer-events: none;
+}
+
+.backdrop.modal-closing .dialog,
+.backdrop.modal-closing .settings-modal {
+  animation: modal-panel-out 180ms cubic-bezier(.4, 0, 1, 1) both;
+}
+
+::view-transition-old(root) {
+  animation: page-out 150ms cubic-bezier(.4, 0, 1, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: page-in 240ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+@keyframes modal-backdrop-in { from { opacity: 0; } }
+@keyframes modal-backdrop-out { to { opacity: 0; } }
+@keyframes modal-panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(.97); }
+}
+@keyframes modal-panel-out {
+  to { opacity: 0; transform: translateY(10px) scale(.98); }
+}
+@keyframes page-out {
+  to { opacity: 0; transform: translateY(-8px) scale(.995); }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(12px) scale(.995); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog,
+  .settings-modal,
+  .backdrop.modal-closing,
+  .backdrop.modal-closing .dialog,
+  .backdrop.modal-closing .settings-modal,
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 1ms;
+  }
+  .header-actions .back,
+  .settings-trigger,
+  .brand {
+    transition: none;
+  }
 }
 
 .landing-copy {
