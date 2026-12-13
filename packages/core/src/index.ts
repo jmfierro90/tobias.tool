@@ -1,7 +1,11 @@
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { PipelineStage, type PipelineStage as Stage, type Storyboard } from '../../contracts/src/index.js';
+import {
+  PipelineStage,
+  type PipelineStage as Stage,
+  type Storyboard,
+} from '../../contracts/src/index.js';
 import { analyzeRepository, assertSafeRoot } from '../../repository-analyzer/src/index.js';
 import { exploreApplication } from '../../browser-explorer/src/index.js';
 import { directShowcase } from '../../ai-engine/src/index.js';
@@ -87,9 +91,23 @@ export async function runPipeline(
     );
     await writeJson(path.join(output, 'reports/captures.json'), captures);
     await emit('RENDERING', 'Composing successful captures with FFmpeg');
-    const render = await renderTrailer(captures, path.join(output, 'trailers'));
+    const render = await renderTrailer(
+      captures,
+      path.join(output, 'trailers'),
+      storyboard.targetDurationSeconds,
+    );
     await emit('VALIDATING_OUTPUT', 'Reading actual media metadata');
     const metadata = await probe(render.master);
+    const failedScenes = captures.filter((capture) => !capture.success);
+    const actualDurationSeconds = Number(
+      (metadata.format as Record<string, unknown> | undefined)?.duration ?? 0,
+    );
+    const durationDeltaSeconds = Math.abs(actualDurationSeconds - storyboard.targetDurationSeconds);
+    const durationToleranceSeconds = Math.max(1, storyboard.targetDurationSeconds * 0.05);
+    const qualityPassed =
+      failedScenes.length === 0 &&
+      Number.isFinite(actualDurationSeconds) &&
+      durationDeltaSeconds <= durationToleranceSeconds;
     const manifest = {
       version: 1,
       generatedAt: new Date().toISOString(),
@@ -107,13 +125,25 @@ export async function runPipeline(
       ],
     };
     await writeJson(path.join(output, 'manifest.json'), manifest);
-    await writeJson(path.join(output, 'reports/quality-report.json'), {
+    const qualityReport = {
       automated: true,
       humanReviewed: false,
+      passed: qualityPassed,
       successfulScenes: captures.filter((c) => c.success).length,
-      failedScenes: captures.filter((c) => !c.success),
+      failedScenes,
+      expectedDurationSeconds: storyboard.targetDurationSeconds,
+      actualDurationSeconds,
+      durationDeltaSeconds,
+      durationToleranceSeconds,
       mediaMetadata: metadata,
-    });
+    };
+    await writeJson(path.join(output, 'reports/quality-report.json'), qualityReport);
+    if (!qualityPassed)
+      throw new Error(
+        failedScenes.length
+          ? `${failedScenes.length} escena(s) no pudieron capturarse correctamente.`
+          : `El video dura ${actualDurationSeconds.toFixed(1)} s, pero el objetivo era ${storyboard.targetDurationSeconds} s.`,
+      );
     await emit('COMPLETED', 'Showcase package generated and validated');
     return { status: 'COMPLETED' as const, outputDirectory: output, stage };
   } catch (error) {

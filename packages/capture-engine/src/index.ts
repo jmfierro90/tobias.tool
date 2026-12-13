@@ -8,6 +8,9 @@ export type CaptureResult = {
   video: string;
   screenshot: string;
   success: boolean;
+  startTimeMs?: number;
+  endTimeMs?: number;
+  targetDurationMs?: number;
   error?: string;
 };
 
@@ -43,6 +46,7 @@ export async function captureScenes(
     },
     reducedMotion: 'no-preference',
   });
+  const recordingStartedAt = performance.now();
   const page = await context.newPage();
   await page.bringToFront();
   const video = page.video();
@@ -64,11 +68,15 @@ export async function captureScenes(
           await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
           await page.evaluate(() => document.fonts.ready);
           await settlePage(page);
+          await waitForLoadingIndicators(page);
         }
 
+        const startTimeMs = performance.now() - recordingStartedAt;
+        const deadline = performance.now() + scene.durationMs;
         for (const action of scene.actions) {
           if (action.type === 'hold') {
-            await page.waitForTimeout(action.durationMs);
+            const remaining = Math.max(0, deadline - performance.now());
+            await page.waitForTimeout(Math.min(action.durationMs, remaining, 3_000));
             continue;
           }
           const locator = resolveLocator(page, action.locator);
@@ -101,8 +109,19 @@ export async function captureScenes(
           if (action.type === 'waitForVisible')
             await locator.waitFor({ state: 'visible', timeout: action.timeoutMs });
         }
+        const remaining = deadline - performance.now();
+        if (remaining > 0) await page.waitForTimeout(remaining);
+        const endTimeMs = performance.now() - recordingStartedAt;
         await page.screenshot({ path: screenshot });
-        results.push({ sceneId: scene.id, video: '', screenshot, success: true });
+        results.push({
+          sceneId: scene.id,
+          video: '',
+          screenshot,
+          success: true,
+          startTimeMs,
+          endTimeMs,
+          targetDurationMs: scene.durationMs,
+        });
       } catch (error) {
         results.push({
           sceneId: scene.id,
@@ -138,17 +157,21 @@ async function settlePage(page: Page) {
   await waitForFiniteAnimations(page);
 }
 
+async function waitForLoadingIndicators(page: Page) {
+  const indicator = page.getByText(/^(loading|cargando)(\s|\.|…|$)/i).first();
+  if (await indicator.isVisible().catch(() => false))
+    await indicator.waitFor({ state: 'hidden', timeout: 8_000 }).catch(() => undefined);
+}
+
 async function waitForFiniteAnimations(page: Page) {
   await page
     .waitForFunction(
       () =>
-        document
-          .getAnimations()
-          .filter((animation) => {
-            if (animation.playState !== 'running') return false;
-            const iterations = animation.effect?.getComputedTiming().iterations;
-            return iterations !== Number.POSITIVE_INFINITY;
-          }).length === 0,
+        document.getAnimations().filter((animation) => {
+          if (animation.playState !== 'running') return false;
+          const iterations = animation.effect?.getComputedTiming().iterations;
+          return iterations !== Number.POSITIVE_INFINITY;
+        }).length === 0,
       undefined,
       { timeout: interactionProfile.animationSettleTimeoutMs, polling: 50 },
     )

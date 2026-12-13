@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { CaptureResult } from '../../capture-engine/src/index.js';
 
@@ -18,27 +18,30 @@ export const mediaToolPaths = { ffmpeg: resolvedFfmpegPath, ffprobe: ffprobePath
 export async function renderTrailer(
   captures: CaptureResult[],
   output: string,
+  targetDurationSeconds: number,
 ): Promise<{ master: string; clips: string[] }> {
   const valid = captures.filter((capture) => capture.success);
   if (!valid.length) throw new Error('No successful captures are available to render');
   await mkdir(output, { recursive: true });
   const recordings = [...new Set(valid.map((capture) => capture.video))];
-  const list = path.join(output, 'concat.txt');
-  await writeFile(
-    list,
-    recordings.map((video) => `file '${video.replaceAll("'", "'\\''")}'`).join('\n'),
-  );
   const master = path.join(output, 'tobias-showcase.mp4');
+  const timed = valid.every(
+    (capture) =>
+      capture.startTimeMs !== undefined &&
+      capture.endTimeMs !== undefined &&
+      capture.targetDurationMs !== undefined,
+  );
+  const inputArgs = recordings.flatMap((recording) => ['-i', recording]);
+  const filter = timed
+    ? buildTimedFilter(valid, recordings, targetDurationSeconds)
+    : `${recordings.map((_, index) => `[${index}:v]`).join('')}concat=n=${recordings.length}:v=1:a=0,fps=30,${deliveryScale()}[outv]`;
   await run(resolvedFfmpegPath, [
     '-y',
-    '-f',
-    'concat',
-    '-safe',
-    '0',
-    '-i',
-    list,
-    '-vf',
-    'fps=30,scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1',
+    ...inputArgs,
+    '-filter_complex',
+    filter,
+    '-map',
+    '[outv]',
     '-c:v',
     'libx264',
     '-preset',
@@ -55,6 +58,31 @@ export async function renderTrailer(
     master,
   ]);
   return { master, clips: recordings };
+}
+
+function buildTimedFilter(
+  captures: CaptureResult[],
+  recordings: string[],
+  targetDurationSeconds: number,
+) {
+  const plannedTotalMs = captures.reduce((total, capture) => total + capture.targetDurationMs!, 0);
+  const segments = captures.map((capture, index) => {
+    const input = recordings.indexOf(capture.video);
+    const start = capture.startTimeMs! / 1000;
+    const end = capture.endTimeMs! / 1000;
+    const actual = Math.max(0.001, end - start);
+    const target = (capture.targetDurationMs! / plannedTotalMs) * targetDurationSeconds;
+    const timing =
+      actual > target
+        ? `setpts=${(target / actual).toFixed(6)}*(PTS-STARTPTS)`
+        : `setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${(target - actual).toFixed(3)}`;
+    return `[${input}:v]trim=start=${start.toFixed(3)}:end=${end.toFixed(3)},${timing},fps=30,${deliveryScale()}[scene${index}]`;
+  });
+  return `${segments.join(';')};${captures.map((_, index) => `[scene${index}]`).join('')}concat=n=${captures.length}:v=1:a=0[outv]`;
+}
+
+function deliveryScale() {
+  return 'scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1';
 }
 export async function probe(file: string): Promise<Record<string, unknown>> {
   const output = await run(ffprobePath, [

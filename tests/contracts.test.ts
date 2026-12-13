@@ -1,9 +1,104 @@
-import { describe,expect,it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ScenePlan, Storyboard } from '../packages/contracts/src/index.js';
 import { strictChatGPTSchema } from '../packages/ai-engine/src/index.js';
-describe('scene contracts',()=>{
-  it('rejects arbitrary action types',()=>expect(()=>ScenePlan.parse({id:'bad',title:'Bad',description:'',startUrl:'/',rationale:'',visualImpact:5,durationMs:2000,expectedOutcome:'',actions:[{type:'evaluate',code:'alert(1)'}]})).toThrow());
-  it('accepts a bounded storyboard',()=>expect(Storyboard.parse({creativeConcept:'x',objective:'x',targetAudience:'x',targetDurationSeconds:30,scenes:[{id:'overview',title:'Overview',description:'x',startUrl:'/',rationale:'x',visualImpact:5,durationMs:2000,expectedOutcome:'x',actions:[{type:'hold',durationMs:1000}]}]}).scenes).toHaveLength(1));
-  it('accepts user-edited direction while preserving bounded executable actions',()=>{const edited=Storyboard.parse({creativeConcept:'Enfoque actualizado',objective:'Mostrar el flujo principal',targetAudience:'Equipos de producto',targetDurationSeconds:18,scenes:[{id:'overview',title:'Inicio editado',description:'Descripción editada',startUrl:'/',rationale:'x',visualImpact:5,durationMs:7000,expectedOutcome:'x',actions:[{type:'hold',durationMs:1000}]}]});expect(edited.scenes[0]).toMatchObject({title:'Inicio editado',durationMs:7000});expect(edited.scenes[0]?.actions[0]?.type).toBe('hold')});
+describe('scene contracts', () => {
+  it('rejects arbitrary action types', () =>
+    expect(() =>
+      ScenePlan.parse({
+        id: 'bad',
+        title: 'Bad',
+        description: '',
+        startUrl: '/',
+        rationale: '',
+        visualImpact: 5,
+        durationMs: 2000,
+        expectedOutcome: '',
+        actions: [{ type: 'evaluate', code: 'alert(1)' }],
+      }),
+    ).toThrow());
+  it('accepts a bounded storyboard', () =>
+    expect(
+      Storyboard.parse({
+        creativeConcept: 'x',
+        objective: 'x',
+        targetAudience: 'x',
+        targetDurationSeconds: 30,
+        scenes: [
+          {
+            id: 'overview',
+            title: 'Overview',
+            description: 'x',
+            startUrl: '/',
+            rationale: 'x',
+            visualImpact: 5,
+            durationMs: 2000,
+            expectedOutcome: 'x',
+            actions: [{ type: 'hold', durationMs: 1000 }],
+          },
+        ],
+      }).scenes,
+    ).toHaveLength(1));
+  it('rejects static holds longer than three seconds', () =>
+    expect(() =>
+      Storyboard.parse({
+        creativeConcept: 'x',
+        objective: 'x',
+        targetAudience: 'x',
+        targetDurationSeconds: 8,
+        scenes: [
+          {
+            id: 'overview',
+            title: 'Overview',
+            description: 'x',
+            startUrl: '/',
+            rationale: 'x',
+            visualImpact: 5,
+            durationMs: 8000,
+            expectedOutcome: 'x',
+            actions: [{ type: 'hold', durationMs: 7000 }],
+          },
+        ],
+      }),
+    ).toThrow());
+  it('accepts user-edited direction while preserving bounded executable actions', () => {
+    const edited = Storyboard.parse({
+      creativeConcept: 'Enfoque actualizado',
+      objective: 'Mostrar el flujo principal',
+      targetAudience: 'Equipos de producto',
+      targetDurationSeconds: 18,
+      scenes: [
+        {
+          id: 'overview',
+          title: 'Inicio editado',
+          description: 'Descripción editada',
+          startUrl: '/',
+          rationale: 'x',
+          visualImpact: 5,
+          durationMs: 7000,
+          expectedOutcome: 'x',
+          actions: [{ type: 'hold', durationMs: 1000 }],
+        },
+      ],
+    });
+    expect(edited.scenes[0]).toMatchObject({ title: 'Inicio editado', durationMs: 7000 });
+    expect(edited.scenes[0]?.actions[0]?.type).toBe('hold');
+  });
 });
-describe('ChatGPT storyboard schema',()=>it('uses the strict schema subset accepted by plan sharing',()=>{const schema=JSON.stringify(strictChatGPTSchema({type:'object',properties:{required:{type:'string'},optional:{type:'string'},choice:{oneOf:[{const:'a'},{const:'b'}]}},required:['required','choice']}));expect(schema).not.toContain('oneOf');expect(schema).not.toContain('optional');expect(schema).not.toContain('"const"');expect(schema).toContain('anyOf')}));
+describe('ChatGPT storyboard schema', () =>
+  it('uses the strict schema subset accepted by plan sharing', () => {
+    const schema = JSON.stringify(
+      strictChatGPTSchema({
+        type: 'object',
+        properties: {
+          required: { type: 'string' },
+          optional: { type: 'string' },
+          choice: { oneOf: [{ const: 'a' }, { const: 'b' }] },
+        },
+        required: ['required', 'choice'],
+      }),
+    );
+    expect(schema).not.toContain('oneOf');
+    expect(schema).not.toContain('optional');
+    expect(schema).not.toContain('"const"');
+    expect(schema).toContain('anyOf');
+  }));

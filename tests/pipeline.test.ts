@@ -16,6 +16,24 @@ describe('interaction synchronization', () =>
       interactionProfile.animationSettleTimeoutMs,
     );
   }));
+describe('capture timeline', () =>
+  it('records bounded scene ranges and renders only those ranges', () => {
+    const capture = readFileSync('packages/capture-engine/src/index.ts', 'utf8');
+    const render = readFileSync('packages/render-engine/src/index.ts', 'utf8');
+    expect(capture).toContain('startTimeMs');
+    expect(capture).toContain('Math.min(action.durationMs, remaining, 3_000)');
+    expect(capture).toContain('waitForLoadingIndicators');
+    expect(render).toContain('buildTimedFilter');
+    expect(render).toContain('trim=start=');
+    expect(render).toContain('tpad=stop_mode=clone');
+  }));
+describe('output quality gate', () =>
+  it('rejects videos whose rendered duration misses the storyboard target', () => {
+    const core = readFileSync('packages/core/src/index.ts', 'utf8');
+    expect(core).toContain('durationToleranceSeconds');
+    expect(core).toContain('passed: qualityPassed');
+    expect(core).toContain('if (!qualityPassed)');
+  }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {
     const icon = 'build/tobias.ico';

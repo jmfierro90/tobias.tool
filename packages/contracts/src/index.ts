@@ -14,7 +14,7 @@ export const SceneAction = z.discriminatedUnion('type', [
     locator: Locator,
     timeoutMs: z.number().int().positive().max(30_000).default(10_000),
   }),
-  z.object({ type: z.literal('hold'), durationMs: z.number().int().min(100).max(10_000) }),
+  z.object({ type: z.literal('hold'), durationMs: z.number().int().min(100).max(3_000) }),
 ]);
 export const ScenePlan = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
