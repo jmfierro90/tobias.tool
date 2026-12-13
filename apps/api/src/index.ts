@@ -184,7 +184,13 @@ const GitRepository = z
   .string()
   .trim()
   .url()
-  .refine((value) => new URL(value).protocol === 'https:', 'La URL Git debe usar HTTPS');
+  .refine((value) => {
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'La URL Git debe usar HTTPS');
 
 async function cloneRepository(url: string, token?: string | null) {
   await mkdir(managedReposRoot, { recursive: true });
@@ -387,10 +393,13 @@ const RunInput = z
     url: z
       .string()
       .url()
-      .refine(
-        (value) => ['http:', 'https:'].includes(new URL(value).protocol),
-        'La URL debe usar HTTP(S)',
-      ),
+    .refine((value) => {
+      try {
+        return ['http:', 'https:'].includes(new URL(value).protocol);
+      } catch {
+        return false;
+      }
+    }, 'La URL debe usar HTTP(S)'),
     repo: z.string().min(1).max(2000).optional(),
     repositoryUrl: GitRepository.optional(),
     provider: z.union([
@@ -437,10 +446,19 @@ app.post('/api/runs', async (request, reply) => {
       model: 'Modelo',
       targetDurationSeconds: 'Duración',
     };
-    const details = parsed.error.issues.map((issue) => {
-      const field = fieldNames[String(issue.path[0] ?? '')] ?? 'Repositorio';
-      return `${field}: ${issue.message}`;
-    });
+    const invalidFields = new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'repository')));
+    const guidance: Record<string, string> = {
+      url: 'Ingresá una URL completa que comience con http:// o https://.',
+      repo: 'Elegí una carpeta local que contenga el proyecto.',
+      repositoryUrl: 'Elegí un repositorio o ingresá una URL Git HTTPS válida.',
+      provider: 'Elegí una conexión disponible.',
+      model: 'Elegí uno de los modelos disponibles.',
+      targetDurationSeconds: 'Indicá una duración entre 5 y 120 segundos.',
+      repository: 'Elegí una sola fuente: carpeta local o repositorio remoto.',
+    };
+    const details = [...invalidFields].map((field) =>
+      `${fieldNames[field] ?? 'Repositorio'}: ${guidance[field] ?? 'Revisá este valor.'}`,
+    );
     return reply.code(400).send({
       code: 'INVALID_RUN_INPUT',
       error: 'Hay datos de la composición que necesitan revisión.',

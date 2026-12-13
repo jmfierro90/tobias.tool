@@ -106,4 +106,12 @@ describe('run request diagnostics', () =>
     expect(api).toContain("code: 'INVALID_RUN_INPUT'");
     expect(api).toContain('details,');
     expect(api).toContain("return { id: null, stage: 'IDLE'");
+    expect(api).toContain("code: 'INVALID_RUN_INPUT'");
+    expect(api).toContain('catch {');
+  }));
+describe('studio development lifecycle', () =>
+  it('restarts the local API when source files change', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(pkg.scripts.studio).toContain('tsx watch apps/api/src/index.ts');
+    expect(pkg.scripts['studio:once']).toContain('tsx apps/api/src/index.ts');
   }));
