@@ -89,6 +89,18 @@ describe('viewport overflow', () =>
     expect(styles).toContain('body:has(.backdrop)');
     expect(styles).toContain('overflow-y: auto');
   }));
+describe('studio motion system', () =>
+  it('animates conditional entry and exit while respecting reduced-motion preferences', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const styles = readFileSync('apps/studio/src/dashboard.css', 'utf8');
+    expect(studio).toContain('function Presence');
+    expect(studio).toContain("data-state={visible ? 'visible' : 'leaving'}");
+    expect(studio).toContain('show={githubMenu}');
+    expect(studio).toContain('show={waiting && Boolean(draft)}');
+    expect(styles).toContain(".presence[data-state='leaving']");
+    expect(styles).toContain('@keyframes ui-element-in');
+    expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
+  }));
 describe('friendly API errors', () =>
   it('formats HTTP failures with a title, detail and suggested recovery', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

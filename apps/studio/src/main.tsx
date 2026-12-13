@@ -122,6 +122,41 @@ const client = new QueryClient(),
     'RENDERING',
     'VALIDATING_OUTPUT',
   ]);
+
+function Presence({
+  show,
+  children,
+  className = '',
+}: {
+  show: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [mounted, setMounted] = useState(show);
+  const [visible, setVisible] = useState(show);
+  useEffect(() => {
+    let frame = 0;
+    let timer = 0;
+    if (show) {
+      setMounted(true);
+      frame = requestAnimationFrame(() => setVisible(true));
+    } else {
+      setVisible(false);
+      timer = window.setTimeout(() => setMounted(false), 200);
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [show]);
+  if (!mounted) return null;
+  return (
+    <div className={`presence ${className}`} data-state={visible ? 'visible' : 'leaving'}>
+      {children}
+    </div>
+  );
+}
+
 function App() {
   const qc = useQueryClient(),
     { data: providers = [] } = useQuery<Provider[]>({
@@ -263,7 +298,7 @@ function App() {
         openSettings={openSettings}
         openLibrary={() => go('library')}
       />
-      {notice && (
+      <Presence show={Boolean(notice)} className="notice-presence">
         <div className="notice">
           <Check size={18} />
           {notice}
@@ -271,7 +306,7 @@ function App() {
             <X size={16} />
           </button>
         </div>
-      )}
+      </Presence>
       {view === 'providers' && (
         <Landing
           connected={chatgpt.sharing || connected.length > 0}
@@ -528,7 +563,7 @@ function LocalPreferences() {
         {save.isPending ? <LoaderCircle className="spin" /> : <Check />}
         Guardar configuración
       </button>
-      {save.error && <ErrorNotice error={save.error} context="guardar la configuración" />}
+      <ErrorNotice error={save.error} context="guardar la configuración" />
     </section>
   );
 }
@@ -567,9 +602,7 @@ function GitHubCard({ state }: { state: GitHubState }) {
           La distribución todavía no tiene configurada la GitHub App de tobIAs.
         </p>
       )}
-      {disconnectGitHub.error && (
-        <ErrorNotice error={disconnectGitHub.error} context="desconectar GitHub" />
-      )}
+      <ErrorNotice error={disconnectGitHub.error} context="desconectar GitHub" />
       <div className="connection-card-action">
         {state.configured && !state.connected && (
           <a className="connection-primary" href="/api/github/connect">
@@ -836,7 +869,7 @@ function Compositions({ open }: { open: (id: string) => void }) {
                 {confirmDelete === item.id ? <Check size={16} /> : <Trash2 size={16} />}
               </button>
             </div>
-            {editing === item.id && (
+            <Presence show={editing === item.id} className="revision-presence">
               <div className="revision-box">
                 <label>
                   ¿Qué querés cambiar?
@@ -854,11 +887,9 @@ function Compositions({ open }: { open: (id: string) => void }) {
                   {revise.isPending ? <LoaderCircle className="spin" /> : <Sparkles />}
                   Generar nueva versión
                 </button>
-                {revise.error && (
-                  <ErrorNotice error={revise.error} context="crear una nueva versión" />
-                )}
+                <ErrorNotice error={revise.error} context="crear una nueva versión" />
               </div>
-            )}
+            </Presence>
           </article>
         ))}
       </div>
@@ -1024,9 +1055,7 @@ function CreateForm({
           {repoMode === 'github' && (
             <div className="github-repos">
               {github.isLoading && <p>Cargando tus repositorios…</p>}
-              {github.error && (
-                <ErrorNotice error={github.error} context="cargar tus repositorios" />
-              )}
+              <ErrorNotice error={github.error} context="cargar tus repositorios" />
               {github.data && (
                 <div className="github-repo-select">
                   <div className="github-repo-field">
@@ -1042,7 +1071,7 @@ function CreateForm({
                       <span>{selectedGithub?.technology ?? ''}</span>
                       <ChevronDown size={16} />
                     </button>
-                    {githubMenu && (
+                    <Presence show={githubMenu} className="github-menu-presence">
                       <div className="github-repo-menu" role="listbox">
                         {github.data.map((repository) => (
                           <button
@@ -1060,7 +1089,7 @@ function CreateForm({
                           </button>
                         ))}
                       </div>
-                    )}
+                    </Presence>
                   </div>
                 </div>
               )}
@@ -1078,9 +1107,7 @@ function CreateForm({
               )}
             </div>
           )}
-          {pickLocal.error && (
-            <ErrorNotice error={pickLocal.error} context="elegir la carpeta local" />
-          )}
+          <ErrorNotice error={pickLocal.error} context="elegir la carpeta local" />
           {repoMode !== 'local' && repositoryReady && (
             <p className="repo-selected">
               <Check size={15} /> Listo para analizar código y documentación:{' '}
@@ -1133,10 +1160,8 @@ function CreateForm({
             />
           </label>
         </div>
-        {modelQuery.error && (
-          <ErrorNotice error={modelQuery.error} context="cargar los modelos disponibles" />
-        )}
-        {create.error && <ErrorNotice error={create.error} context="iniciar la composición" />}
+        <ErrorNotice error={modelQuery.error} context="cargar los modelos disponibles" />
+        <ErrorNotice error={create.error} context="iniciar la composición" />
         <button
           className="primary launch"
           disabled={
@@ -1270,116 +1295,122 @@ function RunView({ id, again }: { id: string; again: () => void }) {
           <Progress events={run.events} current={run.stage} />
         </>
       )}
-      {waiting && draft && (
-        <div className="storyboard">
-          <div className="story-head">
-            <div>
-              <p className="eyebrow">STORYBOARD EJECUTABLE · EDITABLE</p>
-              <p className="storyboard-help">
-                Esto es lo que tobIAs ejecutará, no un prompt. Podés ajustar la dirección y los
-                tiempos; las acciones del navegador permanecen protegidas.
-              </p>
+      <Presence show={waiting && Boolean(draft)} className="storyboard-presence">
+        {draft && (
+          <div className="storyboard">
+            <div className="story-head">
+              <div>
+                <p className="eyebrow">STORYBOARD EJECUTABLE · EDITABLE</p>
+                <p className="storyboard-help">
+                  Esto es lo que tobIAs ejecutará, no un prompt. Podés ajustar la dirección y los
+                  tiempos; las acciones del navegador permanecen protegidas.
+                </p>
+              </div>
+              <span>
+                {draft.targetDurationSeconds}s · {draft.scenes.length} escenas
+              </span>
             </div>
-            <span>
-              {draft.targetDurationSeconds}s · {draft.scenes.length} escenas
-            </span>
+            <div className="story-fields">
+              <label>
+                Concepto creativo
+                <input
+                  value={draft.creativeConcept}
+                  onChange={(event) => setDraft({ ...draft, creativeConcept: event.target.value })}
+                />
+              </label>
+              <label>
+                Objetivo
+                <textarea
+                  value={draft.objective}
+                  onChange={(event) => setDraft({ ...draft, objective: event.target.value })}
+                />
+              </label>
+              <label>
+                Audiencia
+                <input
+                  value={draft.targetAudience}
+                  onChange={(event) => setDraft({ ...draft, targetAudience: event.target.value })}
+                />
+              </label>
+            </div>
+            <div className="scenes">
+              {draft.scenes.map((s, i) => (
+                <article key={s.id}>
+                  <b>{String(i + 1).padStart(2, '0')}</b>
+                  <div className="scene-fields">
+                    <input
+                      aria-label={`Título de escena ${i + 1}`}
+                      value={s.title}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          scenes: draft.scenes.map((scene, index) =>
+                            index === i ? { ...scene, title: event.target.value } : scene,
+                          ),
+                        })
+                      }
+                    />
+                    <textarea
+                      aria-label={`Descripción de escena ${i + 1}`}
+                      value={s.description}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          scenes: draft.scenes.map((scene, index) =>
+                            index === i ? { ...scene, description: event.target.value } : scene,
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                  <label className="scene-duration">
+                    Segundos
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={Math.round(s.durationMs / 1000)}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          scenes: draft.scenes.map((scene, index) =>
+                            index === i
+                              ? { ...scene, durationMs: Number(event.target.value) * 1000 }
+                              : scene,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                </article>
+              ))}
+            </div>
+            <div className="approval">
+              <button
+                className="secondary"
+                disabled={action.isPending}
+                onClick={() => action.mutate('cancel')}
+              >
+                Cancelar
+              </button>
+              <button
+                className="primary"
+                disabled={action.isPending}
+                onClick={() => action.mutate('approve')}
+              >
+                {action.isPending ? (
+                  <LoaderCircle className="spin" size={17} />
+                ) : (
+                  <Play size={17} />
+                )}
+                {action.isPending ? 'Procesando…' : 'Aprobar y producir'}
+              </button>
+            </div>
+            <ErrorNotice error={action.error} context="confirmar el storyboard" />
           </div>
-          <div className="story-fields">
-            <label>
-              Concepto creativo
-              <input
-                value={draft.creativeConcept}
-                onChange={(event) => setDraft({ ...draft, creativeConcept: event.target.value })}
-              />
-            </label>
-            <label>
-              Objetivo
-              <textarea
-                value={draft.objective}
-                onChange={(event) => setDraft({ ...draft, objective: event.target.value })}
-              />
-            </label>
-            <label>
-              Audiencia
-              <input
-                value={draft.targetAudience}
-                onChange={(event) => setDraft({ ...draft, targetAudience: event.target.value })}
-              />
-            </label>
-          </div>
-          <div className="scenes">
-            {draft.scenes.map((s, i) => (
-              <article key={s.id}>
-                <b>{String(i + 1).padStart(2, '0')}</b>
-                <div className="scene-fields">
-                  <input
-                    aria-label={`Título de escena ${i + 1}`}
-                    value={s.title}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        scenes: draft.scenes.map((scene, index) =>
-                          index === i ? { ...scene, title: event.target.value } : scene,
-                        ),
-                      })
-                    }
-                  />
-                  <textarea
-                    aria-label={`Descripción de escena ${i + 1}`}
-                    value={s.description}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        scenes: draft.scenes.map((scene, index) =>
-                          index === i ? { ...scene, description: event.target.value } : scene,
-                        ),
-                      })
-                    }
-                  />
-                </div>
-                <label className="scene-duration">
-                  Segundos
-                  <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={Math.round(s.durationMs / 1000)}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        scenes: draft.scenes.map((scene, index) =>
-                          index === i
-                            ? { ...scene, durationMs: Number(event.target.value) * 1000 }
-                            : scene,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-              </article>
-            ))}
-          </div>
-          <div className="approval">
-            <button
-              className="secondary"
-              disabled={action.isPending}
-              onClick={() => action.mutate('cancel')}
-            >
-              Cancelar
-            </button>
-            <button
-              className="primary"
-              disabled={action.isPending}
-              onClick={() => action.mutate('approve')}
-            >
-              {action.isPending ? <LoaderCircle className="spin" size={17} /> : <Play size={17} />}
-              {action.isPending ? 'Procesando…' : 'Aprobar y producir'}
-            </button>
-          </div>
-          {action.error && <ErrorNotice error={action.error} context="confirmar el storyboard" />}
-        </div>
-      )}
-      {complete && (
+        )}
+      </Presence>
+      <Presence show={complete} className="result-presence">
         <div className="result">
           <video controls src={`/api/runs/${id}/video`} />
           <div>
@@ -1393,12 +1424,12 @@ function RunView({ id, again }: { id: string; again: () => void }) {
             </button>
           </div>
         </div>
-      )}
-      {failed && (
+      </Presence>
+      <Presence show={failed} className="retry-presence">
         <button className="primary" onClick={again}>
           Intentar nuevamente
         </button>
-      )}
+      </Presence>
     </section>
   );
 }
@@ -1496,7 +1527,7 @@ function CredentialDialog({
           Clave API
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
-        {save.error && <ErrorNotice error={save.error} context={`conectar ${provider.name}`} />}
+        <ErrorNotice error={save.error} context={`conectar ${provider.name}`} />
         <button
           className="primary full"
           disabled={save.isPending || key.length < 10}
@@ -1589,14 +1620,16 @@ function errorPresentation(error: unknown, context = 'completar la operación') 
 function ErrorNotice({ error, context }: { error: unknown; context?: string }) {
   const message = errorPresentation(error, context);
   return (
-    <div className="error-notice" role="alert">
-      <AlertTriangle size={19} />
-      <div>
-        <b>{message.title}</b>
-        <span>{message.detail}</span>
-        <small>{message.hint}</small>
+    <Presence show={Boolean(error)} className="error-presence">
+      <div className="error-notice" role="alert">
+        <AlertTriangle size={19} />
+        <div>
+          <b>{message.title}</b>
+          <span>{message.detail}</span>
+          <small>{message.hint}</small>
+        </div>
       </div>
-    </div>
+    </Presence>
   );
 }
 
