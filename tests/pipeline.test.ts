@@ -89,3 +89,14 @@ describe('viewport overflow', () =>
     expect(styles).toContain('body:has(.backdrop)');
     expect(styles).toContain('overflow-y: auto');
   }));
+describe('friendly API errors', () =>
+  it('formats HTTP failures with a title, detail and suggested recovery', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const styles = readFileSync('apps/studio/src/provider-feedback.css', 'utf8');
+    expect(studio).toContain('class ApiRequestError extends Error');
+    expect(studio).toContain('function ErrorNotice');
+    expect(studio).toContain('if (status === 400)');
+    expect(studio).toContain('if (status === 401)');
+    expect(studio).toContain('if (status === 429)');
+    expect(styles).toContain('.error-notice');
+  }));

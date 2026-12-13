@@ -1,1 +1,62 @@
-.notice{z-index:50}.icon-button:disabled{opacity:.6;cursor:wait}.provider-error{height:auto!important;margin:10px 0 0!important;padding:9px 10px;border:1px solid #713c43;border-radius:8px;background:#211114;color:#ff9ba3!important;font-size:12px;line-height:1.4}
+.notice {
+  z-index: 50;
+}
+.icon-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.provider-error {
+  height: auto !important;
+  margin: 10px 0 0 !important;
+  padding: 9px 10px;
+  border: 1px solid #713c43;
+  border-radius: 8px;
+  background: #211114;
+  color: #ff9ba3 !important;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.error-notice {
+  width: 100%;
+  margin: 14px 0;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border: 1px solid #713c43;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #251316, #171013);
+  color: #ff9ba3;
+}
+
+.error-notice > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.error-notice b,
+.error-notice span,
+.error-notice small {
+  display: block;
+  text-align: left;
+}
+
+.error-notice b {
+  color: #ffd6da;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.error-notice span {
+  color: #e8a9af;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.error-notice small {
+  margin-top: 6px;
+  color: #a9878b;
+  font-size: 12px;
+  line-height: 1.4;
+}

@@ -15,6 +15,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -527,7 +528,7 @@ function LocalPreferences() {
         {save.isPending ? <LoaderCircle className="spin" /> : <Check />}
         Guardar configuración
       </button>
-      {save.error && <p className="error">{save.error.message}</p>}
+      {save.error && <ErrorNotice error={save.error} context="guardar la configuración" />}
     </section>
   );
 }
@@ -566,7 +567,9 @@ function GitHubCard({ state }: { state: GitHubState }) {
           La distribución todavía no tiene configurada la GitHub App de tobIAs.
         </p>
       )}
-      {disconnectGitHub.error && <p className="error">{disconnectGitHub.error.message}</p>}
+      {disconnectGitHub.error && (
+        <ErrorNotice error={disconnectGitHub.error} context="desconectar GitHub" />
+      )}
       <div className="connection-card-action">
         {state.configured && !state.connected && (
           <a className="connection-primary" href="/api/github/connect">
@@ -851,7 +854,9 @@ function Compositions({ open }: { open: (id: string) => void }) {
                   {revise.isPending ? <LoaderCircle className="spin" /> : <Sparkles />}
                   Generar nueva versión
                 </button>
-                {revise.error && <p className="error">{revise.error.message}</p>}
+                {revise.error && (
+                  <ErrorNotice error={revise.error} context="crear una nueva versión" />
+                )}
               </div>
             )}
           </article>
@@ -1019,7 +1024,9 @@ function CreateForm({
           {repoMode === 'github' && (
             <div className="github-repos">
               {github.isLoading && <p>Cargando tus repositorios…</p>}
-              {github.error && <p className="error">{github.error.message}</p>}
+              {github.error && (
+                <ErrorNotice error={github.error} context="cargar tus repositorios" />
+              )}
               {github.data && (
                 <div className="github-repo-select">
                   <div className="github-repo-field">
@@ -1071,7 +1078,9 @@ function CreateForm({
               )}
             </div>
           )}
-          {pickLocal.error && <p className="error">{pickLocal.error.message}</p>}
+          {pickLocal.error && (
+            <ErrorNotice error={pickLocal.error} context="elegir la carpeta local" />
+          )}
           {repoMode !== 'local' && repositoryReady && (
             <p className="repo-selected">
               <Check size={15} /> Listo para analizar código y documentación:{' '}
@@ -1124,8 +1133,10 @@ function CreateForm({
             />
           </label>
         </div>
-        {modelQuery.error && <p className="error">{modelQuery.error.message}</p>}
-        {create.error && <p className="error">{create.error.message}</p>}
+        {modelQuery.error && (
+          <ErrorNotice error={modelQuery.error} context="cargar los modelos disponibles" />
+        )}
+        {create.error && <ErrorNotice error={create.error} context="iniciar la composición" />}
         <button
           className="primary launch"
           disabled={
@@ -1181,7 +1192,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
       <section className="wizard recovery">
         <p className="eyebrow">EJECUCIÓN INTERRUMPIDA</p>
         <h1>No pudimos recuperar el proceso.</h1>
-        <p className="error">{error.message}</p>
+        <ErrorNotice error={error} context="recuperar el proceso" />
         <p className="lead">
           Esto puede ocurrir si Studio se reinició. Los artefactos existentes permanecen en output.
         </p>
@@ -1218,7 +1229,11 @@ function RunView({ id, again }: { id: string; again: () => void }) {
               ? 'La ejecución se detuvo.'
               : 'Creando tu showcase…'}
       </h1>
-      <p className="lead">{run.error ?? run.message}</p>
+      {failed ? (
+        <ErrorNotice error={run.error ?? run.message} context="generar el showcase" />
+      ) : (
+        <p className="lead">{run.message}</p>
+      )}
       {complete ? (
         <details className="live-status completed process-accordion">
           <summary>
@@ -1365,7 +1380,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
               {action.isPending ? 'Procesando…' : 'Aprobar y producir'}
             </button>
           </div>
-          {action.error && <p className="error">{action.error.message}</p>}
+          {action.error && <ErrorNotice error={action.error} context="confirmar el storyboard" />}
         </div>
       )}
       {complete && (
@@ -1485,7 +1500,7 @@ function CredentialDialog({
           Clave API
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
-        {save.error && <p className="error">{save.error.message}</p>}
+        {save.error && <ErrorNotice error={save.error} context={`conectar ${provider.name}`} />}
         <button
           className="primary full"
           disabled={save.isPending || key.length < 10}
@@ -1498,8 +1513,104 @@ function CredentialDialog({
     </div>
   );
 }
+class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly url: string,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+function errorPresentation(error: unknown, context = 'completar la operación') {
+  const detail = error instanceof Error ? error.message : String(error);
+  const status = error instanceof ApiRequestError ? error.status : 0;
+  if (status === 0) {
+    const unavailable = error instanceof ApiRequestError;
+    return {
+      title: `No pudimos ${context}`,
+      detail:
+        unavailable && (!detail || detail === 'Failed to fetch')
+          ? 'Studio no pudo comunicarse con su servicio local.'
+          : detail,
+      hint: unavailable
+        ? 'Comprobá que tobIAs siga abierto y volvé a intentarlo.'
+        : 'Revisá el detalle, corregí la configuración indicada y volvé a intentarlo.',
+    };
+  }
+  if (status === 400)
+    return {
+      title: `No pudimos ${context}`,
+      detail: detail || 'Los datos enviados no fueron aceptados.',
+      hint: 'Revisá la selección y la conexión utilizada antes de volver a intentarlo.',
+    };
+  if (status === 401)
+    return {
+      title: 'La conexión necesita autorización',
+      detail: detail || 'La sesión dejó de ser válida.',
+      hint: 'Abrí Configuración, reconectá la cuenta y repetí la operación.',
+    };
+  if (status === 403)
+    return {
+      title: 'La operación fue bloqueada',
+      detail: detail || 'La cuenta no tiene permiso para realizar esta acción.',
+      hint: 'Revisá los permisos de la conexión seleccionada.',
+    };
+  if (status === 404)
+    return {
+      title: 'La función solicitada no está disponible',
+      detail: detail || 'Studio no encontró el recurso solicitado.',
+      hint: 'Reiniciá tobIAs para asegurarte de estar usando la versión más reciente.',
+    };
+  if (status === 409)
+    return {
+      title: 'La operación no coincide con el estado actual',
+      detail: detail || 'El proceso cambió mientras se realizaba la acción.',
+      hint: 'Actualizá la vista y volvé a intentarlo.',
+    };
+  if (status === 429)
+    return {
+      title: 'El proveedor está recibiendo demasiadas solicitudes',
+      detail: detail || 'Se alcanzó temporalmente el límite de uso.',
+      hint: 'Esperá unos instantes y volvé a intentarlo.',
+    };
+  return {
+    title: status >= 500 ? 'El servicio encontró un problema' : `No pudimos ${context}`,
+    detail: detail || `La solicitud terminó con HTTP ${status}.`,
+    hint:
+      status >= 500
+        ? 'Volvé a intentarlo. Si continúa, reiniciá tobIAs.'
+        : 'Revisá los datos e intentá nuevamente.',
+  };
+}
+
+function ErrorNotice({ error, context }: { error: unknown; context?: string }) {
+  const message = errorPresentation(error, context);
+  return (
+    <div className="error-notice" role="alert">
+      <AlertTriangle size={19} />
+      <div>
+        <b>{message.title}</b>
+        <span>{message.detail}</span>
+        <small>{message.hint}</small>
+      </div>
+    </div>
+  );
+}
+
 async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, { cache: 'no-store', ...init });
+  let r: Response;
+  try {
+    r = await fetch(url, { cache: 'no-store', ...init });
+  } catch (error) {
+    throw new ApiRequestError(
+      error instanceof Error ? error.message : 'Studio no pudo comunicarse con su servicio local.',
+      0,
+      url,
+    );
+  }
   const raw = await r.text();
   let data: Record<string, unknown> = {};
   try {
@@ -1507,8 +1618,18 @@ async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
   } catch {
     data = { error: raw.slice(0, 500) };
   }
-  if (!r.ok)
-    throw new Error(String(data.message ?? data.error ?? `La solicitud falló (HTTP ${r.status})`));
+  if (!r.ok) {
+    const detail = String(data.message ?? data.error ?? '').trim();
+    throw new ApiRequestError(
+      detail && !/^bad request$/i.test(detail)
+        ? detail
+        : r.status === 400
+          ? 'El servicio rechazó los datos enviados.'
+          : `La solicitud terminó con HTTP ${r.status}.`,
+      r.status,
+      url,
+    );
+  }
   return data as T;
 }
 class StudioErrorBoundary extends Component<{ children: ReactNode }, { error: string }> {
@@ -1525,7 +1646,7 @@ class StudioErrorBoundary extends Component<{ children: ReactNode }, { error: st
         <section className="wizard recovery">
           <p className="eyebrow">ERROR DE INTERFAZ</p>
           <h1>Studio encontró un problema.</h1>
-          <p className="error">{this.state.error}</p>
+          <ErrorNotice error={this.state.error} context="mostrar la interfaz" />
           <button className="primary" onClick={() => location.reload()}>
             Recargar Studio
           </button>
