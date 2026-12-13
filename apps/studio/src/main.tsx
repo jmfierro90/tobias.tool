@@ -17,6 +17,7 @@ import {
 import {
   ArrowUpRight,
   Check,
+  ChevronDown,
   Clapperboard,
   Code2,
   Download,
@@ -95,10 +96,12 @@ type Composition = {
   input: { url: string; repo: string; provider: string; targetDurationSeconds: number };
 };
 type GitHubRepository = {
+  name: string;
   nameWithOwner: string;
   url: string;
   isPrivate: boolean;
   description?: string;
+  technology: string;
 };
 type GitHubState = {
   configured: boolean;
@@ -850,6 +853,7 @@ function CreateForm({
     [repoMode, setRepoMode] = useState<'local' | 'git' | 'github'>('local'),
     [gitUrl, setGitUrl] = useState(''),
     [githubUrl, setGithubUrl] = useState(''),
+    [githubMenu, setGithubMenu] = useState(false),
     [provider, setProvider] = useState(chatgpt.sharing ? 'chatgpt' : 'mock'),
     chosen = choices.find((x) => x.id === provider) ?? choices[0]!,
     [model, setModel] = useState(chosen.defaultModel),
@@ -971,24 +975,41 @@ function CreateForm({
               {github.error && <p className="error">{github.error.message}</p>}
               {github.data && (
                 <div className="github-repo-select">
-                  <label>
-                    Repositorio de GitHub
-                    <select
-                      value={githubUrl}
+                  <div className="github-repo-field">
+                    <span>Repositorio de GitHub</span>
+                    <button
+                      type="button"
+                      className="github-repo-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded={githubMenu}
                       disabled={clone.isPending}
-                      onChange={(event) => {
-                        setGithubUrl(event.target.value);
-                        setRepo('');
-                      }}
+                      onClick={() => setGithubMenu((open) => !open)}
                     >
-                      <option value="">Elegí un repositorio…</option>
-                      {github.data.map((repository) => (
-                        <option value={repository.url} key={repository.nameWithOwner}>
-                          {repository.nameWithOwner} · {repository.isPrivate ? 'Privado' : 'Público'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      <b>{selectedGithub?.name ?? 'Elegí un repositorio…'}</b>
+                      <span>{selectedGithub?.technology ?? ''}</span>
+                      <ChevronDown size={16} />
+                    </button>
+                    {githubMenu && (
+                      <div className="github-repo-menu" role="listbox">
+                        {github.data.map((repository) => (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={repository.url === githubUrl}
+                            key={repository.nameWithOwner}
+                            onClick={() => {
+                              setGithubUrl(repository.url);
+                              setRepo('');
+                              setGithubMenu(false);
+                            }}
+                          >
+                            <b>{repository.name}</b>
+                            <span>{repository.technology}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className="secondary"
@@ -1003,7 +1024,7 @@ function CreateForm({
               {selectedGithub && (
                 <div className="github-repo-detail">
                   <span>
-                    <b>{selectedGithub.nameWithOwner}</b>
+                    <b>{selectedGithub.name}</b>
                     <small>{selectedGithub.description || 'Sin descripción'}</small>
                   </span>
                   <em>{selectedGithub.isPrivate ? 'Privado' : 'Público'}</em>
@@ -1019,7 +1040,8 @@ function CreateForm({
           )}
           {repoMode !== 'local' && repo && (
             <p className="repo-selected">
-              <Check size={15} /> Listo para analizar: {repo}
+              <Check size={15} /> Listo para analizar:{' '}
+              {repoMode === 'github' ? selectedGithub?.name ?? 'Repositorio clonado' : gitUrl}
             </p>
           )}
         </fieldset>

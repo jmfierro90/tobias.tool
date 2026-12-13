@@ -91,10 +91,11 @@ export async function githubRepositories() {
     accept: 'application/vnd.github+json', authorization: `Bearer ${token}`,
     'x-github-api-version': '2022-11-28', 'user-agent': 'tobIAs-local-studio',
   }});
-  const body = (await response.json().catch(() => ({}))) as { repositories?: Array<{ full_name: string; clone_url: string; private: boolean; description: string | null; updated_at: string }>; message?: string };
+  const body = (await response.json().catch(() => ({}))) as { repositories?: Array<{ name: string; full_name: string; clone_url: string; private: boolean; description: string | null; updated_at: string; language: string | null }>; message?: string };
   if (!response.ok) throw new Error(body.message || `GitHub respondió con HTTP ${response.status}`);
   return (body.repositories ?? []).map((repository) => ({
-    nameWithOwner: repository.full_name, url: repository.clone_url, isPrivate: repository.private,
+    name: repository.name, nameWithOwner: repository.full_name, url: repository.clone_url,
+    isPrivate: repository.private, technology: repository.language ?? 'Sin detectar',
     description: repository.description, updatedAt: repository.updated_at,
   }));
 }
