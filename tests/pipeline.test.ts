@@ -100,3 +100,10 @@ describe('friendly API errors', () =>
     expect(studio).toContain('if (status === 429)');
     expect(styles).toContain('.error-notice');
   }));
+describe('run request diagnostics', () =>
+  it('treats an absent current run as idle and reports every invalid input field', () => {
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    expect(api).toContain("code: 'INVALID_RUN_INPUT'");
+    expect(api).toContain('details,');
+    expect(api).toContain("return { id: null, stage: 'IDLE'");
+  }));

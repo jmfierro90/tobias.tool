@@ -428,8 +428,25 @@ async function persistJob(job: RunJob) {
 }
 app.post('/api/runs', async (request, reply) => {
   const parsed = RunInput.safeParse(request.body);
-  if (!parsed.success)
-    return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Datos inválidos' });
+  if (!parsed.success) {
+    const fieldNames: Record<string, string> = {
+      url: 'URL de la aplicación',
+      repo: 'Carpeta del repositorio',
+      repositoryUrl: 'Repositorio remoto',
+      provider: 'Director',
+      model: 'Modelo',
+      targetDurationSeconds: 'Duración',
+    };
+    const details = parsed.error.issues.map((issue) => {
+      const field = fieldNames[String(issue.path[0] ?? '')] ?? 'Repositorio';
+      return `${field}: ${issue.message}`;
+    });
+    return reply.code(400).send({
+      code: 'INVALID_RUN_INPUT',
+      error: 'Hay datos de la composición que necesitan revisión.',
+      details,
+    });
+  }
   if (parsed.data.provider === 'chatgpt' && !(await chatGPTStatus()).sharing)
     return reply
       .code(400)
@@ -649,7 +666,7 @@ app.post('/api/compositions/:id/revise', async (request, reply) => {
 
 app.get('/api/runs/current', async (_request, reply) => {
   const recent = [...jobs.values()].at(-1);
-  if (!recent) return reply.code(404).send({ error: 'No hay una ejecución activa' });
+  if (!recent) return { id: null, stage: 'IDLE', message: 'No hay una ejecución activa' };
   return { id: recent.id, stage: recent.stage, message: recent.message };
 });
 app.get('/api/runs/:id', async (request, reply) => {

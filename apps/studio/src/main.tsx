@@ -150,7 +150,7 @@ function App() {
       new URLSearchParams(location.search).get('run') ??
       localStorage.getItem('tobias-active-run') ??
       '';
-  const { data: backendRun } = useQuery<{ id: string; stage: string }>({
+  const { data: backendRun } = useQuery<{ id: string | null; stage: string }>({
     queryKey: ['current-run'],
     queryFn: () => json('/api/runs/current'),
     enabled: !savedRun,
@@ -1518,6 +1518,7 @@ class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly url: string,
+    readonly details: string[] = [],
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -1526,6 +1527,7 @@ class ApiRequestError extends Error {
 
 function errorPresentation(error: unknown, context = 'completar la operación') {
   const detail = error instanceof Error ? error.message : String(error);
+  const details = error instanceof ApiRequestError ? error.details : [];
   const status = error instanceof ApiRequestError ? error.status : 0;
   if (status === 0) {
     const unavailable = error instanceof ApiRequestError;
@@ -1543,7 +1545,9 @@ function errorPresentation(error: unknown, context = 'completar la operación') 
   if (status === 400)
     return {
       title: `No pudimos ${context}`,
-      detail: detail || 'Los datos enviados no fueron aceptados.',
+      detail: details.length
+        ? `${detail} ${details.join(' · ')}`
+        : detail || 'Los datos enviados no fueron aceptados.',
       hint: 'Revisá la selección y la conexión utilizada antes de volver a intentarlo.',
     };
   if (status === 401)
@@ -1628,6 +1632,9 @@ async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
           : `La solicitud terminó con HTTP ${r.status}.`,
       r.status,
       url,
+      Array.isArray(data.details)
+        ? data.details.filter((item): item is string => typeof item === 'string')
+        : [],
     );
   }
   return data as T;
