@@ -44,7 +44,7 @@ main:has(> .landing) {
 .landing-cta {
   width: 100%;
   min-height: 390px;
-  padding: 42px;
+  padding: 38px clamp(28px, 3vw, 44px);
   border: 1px solid #7089ca;
   border-radius: 28px;
   background:
@@ -86,8 +86,9 @@ main:has(> .landing) {
 }
 
 .landing-cta strong {
-  font: 650 clamp(38px, 4vw, 58px)/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font: 650 clamp(30px, 2.5vw, 44px)/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
   letter-spacing: -.045em;
+  white-space: nowrap;
 }
 
 .landing-cta small {
