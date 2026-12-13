@@ -12,6 +12,10 @@ main:has(> .landing) {
   padding-bottom: 0;
 }
 
+.wizard {
+  padding-block: 0;
+}
+
 .header-actions .back {
   padding: 9px 12px;
   border-radius: 9px;
