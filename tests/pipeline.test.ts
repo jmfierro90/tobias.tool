@@ -68,3 +68,11 @@ describe('remote repository flow', () =>
     expect(api).toContain('return cloneRepository(input.repositoryUrl, await githubToken())');
     expect(api.match(/prepareRepository\(/g)?.length).toBeGreaterThanOrEqual(3);
   }));
+describe('model selection', () =>
+  it('loads real provider models into a dropdown instead of accepting arbitrary text', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    expect(studio).toContain("queryKey: ['available-models', provider]");
+    expect(studio).toContain('modelQuery.data?.map');
+    expect(api).toContain("app.get('/api/providers/:id/models'");
+  }));

@@ -871,11 +871,6 @@ function CreateForm({
   workspace: string;
   created: (id: string) => void;
 }) {
-  const { data: models = [] } = useQuery<Array<{ id: string; name: string }>>({
-    queryKey: ['chatgpt-models'],
-    queryFn: () => json('/api/chatgpt/models'),
-    enabled: chatgpt.sharing,
-  });
   const choices = useMemo(
     () => [
       ...(chatgpt.sharing
@@ -883,7 +878,7 @@ function CreateForm({
             {
               id: 'chatgpt',
               name: 'ChatGPT (tu plan)',
-              defaultModel: models[0]?.id ?? 'gpt-5.2',
+              defaultModel: 'gpt-5.2',
               connected: true,
             } as Provider,
           ]
@@ -891,7 +886,7 @@ function CreateForm({
       { id: 'mock', name: 'Director de prueba', defaultModel: 'mock', connected: true } as Provider,
       ...providers,
     ],
-    [providers, chatgpt.sharing, models],
+    [providers, chatgpt.sharing],
   );
   const [url, setUrl] = useState('http://127.0.0.1:4173'),
     [repo, setRepo] = useState(workspace),
@@ -904,6 +899,13 @@ function CreateForm({
     chosen = choices.find((x) => x.id === provider) ?? choices[0]!,
     [model, setModel] = useState(chosen.defaultModel),
     [duration, setDuration] = useState(30);
+  const modelQuery = useQuery<Array<{ id: string; name: string }>>({
+    queryKey: ['available-models', provider],
+    queryFn: () =>
+      json(provider === 'chatgpt' ? '/api/chatgpt/models' : `/api/providers/${provider}/models`),
+    enabled: provider !== 'mock',
+    retry: false,
+  });
   const pickLocal = useMutation({
     mutationFn: () => json<{ path: string }>('/api/repositories/pick-local', { method: 'POST' }),
     onSuccess: (selected) => {
@@ -928,7 +930,15 @@ function CreateForm({
   useEffect(() => {
     if (chatgpt.sharing && provider === 'mock') setProvider('chatgpt');
   }, [chatgpt.sharing, provider]);
-  useEffect(() => setModel(chosen.defaultModel), [chosen]);
+  useEffect(() => setModel(chosen.defaultModel), [provider, chosen.defaultModel]);
+  useEffect(() => {
+    if (!modelQuery.data?.length) return;
+    setModel(
+      modelQuery.data.some((available) => available.id === chosen.defaultModel)
+        ? chosen.defaultModel
+        : modelQuery.data[0]!.id,
+    );
+  }, [chosen.defaultModel, modelQuery.data]);
   const create = useMutation({
     mutationFn: () =>
       json<{ id: string }>('/api/runs', {
@@ -1084,11 +1094,24 @@ function CreateForm({
           </label>
           <label>
             Modelo
-            <input
+            <select
               value={model}
-              disabled={provider === 'mock'}
+              disabled={provider === 'mock' || modelQuery.isLoading || Boolean(modelQuery.error)}
               onChange={(e) => setModel(e.target.value)}
-            />
+            >
+              {provider === 'mock' && <option value="mock">mock</option>}
+              {provider !== 'mock' && modelQuery.isLoading && (
+                <option value={model}>Cargando modelos…</option>
+              )}
+              {provider !== 'mock' && modelQuery.error && (
+                <option value={model}>No se pudieron cargar</option>
+              )}
+              {modelQuery.data?.map((available) => (
+                <option value={available.id} key={available.id}>
+                  {available.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Duración
@@ -1101,10 +1124,17 @@ function CreateForm({
             />
           </label>
         </div>
+        {modelQuery.error && <p className="error">{modelQuery.error.message}</p>}
         {create.error && <p className="error">{create.error.message}</p>}
         <button
           className="primary launch"
-          disabled={create.isPending || !url || !repositoryReady}
+          disabled={
+            create.isPending ||
+            !url ||
+            !repositoryReady ||
+            !model ||
+            (provider !== 'mock' && !modelQuery.data?.length)
+          }
           onClick={() => create.mutate()}
         >
           {create.isPending ? <LoaderCircle className="spin" /> : <Clapperboard />} Analizar y crear

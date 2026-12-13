@@ -151,3 +151,71 @@ export async function testCredential(
     clearTimeout(timer);
   }
 }
+
+export type ProviderModel = { id: string; name: string };
+
+export function parseProviderModels(id: ProviderId, payload: unknown): ProviderModel[] {
+  const source = payload as { data?: unknown[]; models?: unknown[] };
+  const entries = id === 'google' ? source.models : source.data;
+  if (!Array.isArray(entries)) return [];
+  const models = entries.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const model = entry as Record<string, unknown>;
+    if (
+      id === 'google' &&
+      Array.isArray(model.supportedGenerationMethods) &&
+      !model.supportedGenerationMethods.includes('generateContent')
+    )
+      return [];
+    const rawId =
+      typeof model.id === 'string' ? model.id : typeof model.name === 'string' ? model.name : '';
+    const modelId = id === 'google' ? rawId.replace(/^models\//, '') : rawId;
+    if (!modelId) return [];
+    const name =
+      typeof model.display_name === 'string'
+        ? model.display_name
+        : typeof model.displayName === 'string'
+          ? model.displayName
+          : typeof model.name === 'string' && id !== 'google'
+            ? model.name
+            : modelId;
+    return [{ id: modelId, name }];
+  });
+  return [...new Map(models.map((model) => [model.id, model])).values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+}
+
+export async function listProviderModels(id: ProviderId): Promise<ProviderModel[]> {
+  const key = await getCredential(id);
+  if (!key) throw new Error('No hay una conexión activa para consultar modelos');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    let url: string;
+    let headers: Record<string, string> = {};
+    if (id === 'openai') {
+      url = 'https://api.openai.com/v1/models';
+      headers.Authorization = `Bearer ${key}`;
+    } else if (id === 'anthropic') {
+      url = 'https://api.anthropic.com/v1/models?limit=1000';
+      headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
+    } else if (id === 'google') {
+      url = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(key)}`;
+    } else {
+      url = 'https://openrouter.ai/api/v1/models';
+      headers.Authorization = `Bearer ${key}`;
+    }
+    const response = await fetch(url, { headers, signal: controller.signal });
+    if (!response.ok) throw new Error(`No se pudieron consultar los modelos (${response.status})`);
+    const models = parseProviderModels(id, await response.json());
+    if (!models.length) throw new Error('El proveedor no devolvió modelos compatibles');
+    return models;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError')
+      throw new Error('La consulta de modelos agotó el tiempo de espera');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -26,6 +26,7 @@ import {
   getCredentialSource,
   getProvider,
   isProviderId,
+  parseProviderModels,
   providers,
   saveCredential,
 } from '../packages/providers/src/index.js';
@@ -40,6 +41,24 @@ describe('provider registry', () => {
     expect(new Set(providers.map((provider) => provider.id)).size).toBe(providers.length));
 
   it('rejects arbitrary provider IDs', () => expect(isProviderId('evil-endpoint')).toBe(false));
+
+  it('normalizes provider model catalogs and keeps only generative Gemini models', () => {
+    expect(parseProviderModels('openai', { data: [{ id: 'gpt-test' }] })).toEqual([
+      { id: 'gpt-test', name: 'gpt-test' },
+    ]);
+    expect(
+      parseProviderModels('google', {
+        models: [
+          {
+            name: 'models/gemini-test',
+            displayName: 'Gemini Test',
+            supportedGenerationMethods: ['generateContent'],
+          },
+          { name: 'models/embed-test', supportedGenerationMethods: ['embedContent'] },
+        ],
+      }),
+    ).toEqual([{ id: 'gemini-test', name: 'Gemini Test' }]);
+  });
 
   it('marks OpenRouter as the OAuth option', () =>
     expect(getProvider('openrouter').auth).toBe('oauth'));

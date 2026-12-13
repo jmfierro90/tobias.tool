@@ -15,6 +15,7 @@ import {
   getCredential,
   getCredentialSource,
   isProviderId,
+  listProviderModels,
   providers,
   saveCredential,
   testCredential,
@@ -298,6 +299,15 @@ app.delete('/api/chatgpt/session', async () => {
 app.get('/api/chatgpt/models', async (request, reply) => {
   try {
     return await listChatGPTModels();
+  } catch (error) {
+    return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+app.get('/api/providers/:id/models', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  if (!isProviderId(id)) return reply.code(404).send({ error: 'Proveedor desconocido' });
+  try {
+    return await listProviderModels(id);
   } catch (error) {
     return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
   }
