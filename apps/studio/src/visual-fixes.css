@@ -19,3 +19,72 @@
   background: #12372e;
   color: #77e1bd;
 }
+
+.process-accordion {
+  margin: 26px 0 8px;
+  border: 1px solid #293442;
+  border-radius: 13px;
+  background: #0d1117;
+  overflow: hidden;
+}
+
+.process-accordion summary {
+  min-height: 58px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  color: #c9d2e1;
+  cursor: pointer;
+  list-style: none;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.process-accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.process-accordion summary:hover {
+  background: #121822;
+  color: #fff;
+}
+
+.process-accordion summary > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 700;
+}
+
+.process-accordion summary > span:first-child svg {
+  color: #77e1bd;
+}
+
+.process-accordion-meta {
+  color: #7f8a9d;
+  font-size: 12px;
+  font-weight: 500 !important;
+}
+
+.process-accordion-meta svg {
+  transition: transform 180ms ease;
+}
+
+.process-accordion[open] .process-accordion-meta svg {
+  transform: rotate(180deg);
+}
+
+.process-accordion .progress {
+  margin: 0;
+  padding: 22px 18px 14px;
+  border-top: 1px solid #252d38;
+  animation: accordion-content-in 180ms ease both;
+}
+
+@keyframes accordion-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}

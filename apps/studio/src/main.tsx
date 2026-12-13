@@ -1207,7 +1207,22 @@ function RunView({ id, again }: { id: string; again: () => void }) {
           </small>
         </div>
       </div>
-      <Progress events={run.events} current={run.stage} />
+      {complete ? (
+        <details className="process-accordion">
+          <summary>
+            <span>
+              <Check size={17} />
+              Proceso completado
+            </span>
+            <span className="process-accordion-meta">
+              {run.events.length} pasos <ChevronDown size={17} />
+            </span>
+          </summary>
+          <Progress events={run.events} current={run.stage} />
+        </details>
+      ) : (
+        <Progress events={run.events} current={run.stage} />
+      )}
       {waiting && draft && (
         <div className="storyboard">
           <div className="story-head">
