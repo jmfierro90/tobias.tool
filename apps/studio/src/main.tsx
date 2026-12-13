@@ -401,6 +401,7 @@ function Landing({
           Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para
           compartir.
         </p>
+        <p className="home-step-label">PASO 1 · CONEXIÓN</p>
         <div className={`connection-check ${connected ? 'ready' : ''}`}>
           <span>{connected ? <Check /> : <Settings />}</span>
           <div>
@@ -414,6 +415,7 @@ function Landing({
       </div>
       <div className="landing-cta-column">
         <button className="landing-cta" onClick={start}>
+          <span className="landing-step-label">PASO 2 · NUEVA COMPOSICIÓN</span>
           <Clapperboard size={36} />
           <span>
             <strong>¡Empecemos!</strong>

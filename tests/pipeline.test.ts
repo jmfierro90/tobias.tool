@@ -55,6 +55,15 @@ describe('settings information hierarchy', () =>
     expect(studio).toContain('Otros proveedores de IA');
     expect(studio).toContain('Será la carpeta inicial al crear una composición');
   }));
+describe('home onboarding sequence', () =>
+  it('places the two home actions near the top and labels their order', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const styles = readFileSync('apps/studio/src/dashboard.css', 'utf8');
+    expect(studio).toContain('PASO 1 · CONEXIÓN');
+    expect(studio).toContain('PASO 2 · NUEVA COMPOSICIÓN');
+    expect(styles).toContain('align-items: start');
+    expect(styles).toContain('.home-step-label + .connection-check');
+  }));
 describe('connection brand marks', () =>
   it('uses the corresponding OpenAI and GitHub logos in their cards', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
