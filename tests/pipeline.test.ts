@@ -76,3 +76,9 @@ describe('model selection', () =>
     expect(studio).toContain('modelQuery.data?.map');
     expect(api).toContain("app.get('/api/providers/:id/models'");
   }));
+describe('flow section heading', () =>
+  it('keeps wizard headings compact so the form stays above the fold', () => {
+    const styles = readFileSync('apps/studio/src/flow.css', 'utf8');
+    expect(styles).toContain('clamp(34px, 4.5vw, 54px)');
+    expect(styles).toContain('.wizard > .lead');
+  }));
