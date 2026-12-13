@@ -1252,25 +1252,21 @@ function RunView({ id, again }: { id: string; again: () => void }) {
         </details>
       ) : (
         <>
-          <div
-            className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : slow ? 'slow' : ''}`}
-          >
-            <span>
-              {failed ? <X /> : waiting ? <ShieldCheck /> : <LoaderCircle className="spin" />}
-            </span>
-            <div>
-              <b>{stageName(run.stage)}</b>
-              <small>
-                {waiting
-                  ? 'El storyboard está listo y espera tu aprobación.'
-                  : failed
-                    ? 'Revisá el detalle anterior antes de reintentar.'
+          {!failed && (
+            <div className={`live-status ${waiting ? 'waiting' : slow ? 'slow' : ''}`}>
+              <span>{waiting ? <ShieldCheck /> : <LoaderCircle className="spin" />}</span>
+              <div>
+                <b>{stageName(run.stage)}</b>
+                <small>
+                  {waiting
+                    ? 'El storyboard está listo y espera tu aprobación.'
                     : slow
                       ? `Sigue trabajando en ${stageName(run.stage).toLowerCase()} · ${elapsed}s. Algunas etapas pueden tardar varios minutos.`
                       : `Proceso activo · ${elapsed}s transcurridos · última señal hace ${quietSeconds}s.`}
-              </small>
+                </small>
+              </div>
             </div>
-          </div>
+          )}
           <Progress events={run.events} current={run.stage} />
         </>
       )}

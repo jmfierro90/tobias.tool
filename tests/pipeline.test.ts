@@ -115,3 +115,9 @@ describe('studio development lifecycle', () =>
     expect(pkg.scripts.studio).toContain('tsx watch apps/api/src/index.ts');
     expect(pkg.scripts['studio:once']).toContain('tsx apps/api/src/index.ts');
   }));
+describe('failed run presentation', () =>
+  it('shows one diagnostic error card instead of a redundant generic status card', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('{!failed && (');
+    expect(studio).not.toContain("failed ? 'Revisá el detalle anterior");
+  }));
