@@ -11,19 +11,35 @@ export type CaptureResult = {
   error?: string;
 };
 
+// Browser recording is intentionally lighter than delivery resolution. Chromium's
+// real-time VP9 recorder otherwise drops visual updates on animation-heavy pages.
+export const captureProfile = { width: 1280, height: 720, fps: 30 } as const;
+
 export async function captureScenes(
   scenes: ScenePlan[],
   allowedOrigin: string,
   output: string,
 ): Promise<CaptureResult[]> {
   await mkdir(output, { recursive: true });
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    args: [
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+    ],
+  });
   const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
-    recordVideo: { dir: output, size: { width: 1920, height: 1080 }, fps: 30 },
+    viewport: { width: captureProfile.width, height: captureProfile.height },
+    recordVideo: {
+      dir: output,
+      size: { width: captureProfile.width, height: captureProfile.height },
+      fps: captureProfile.fps,
+    },
     reducedMotion: 'no-preference',
   });
   const page = await context.newPage();
+  await page.bringToFront();
   const video = page.video();
   const results: CaptureResult[] = [];
   const firstUrl = new URL(scenes[0]?.startUrl ?? '/', allowedOrigin).href;
