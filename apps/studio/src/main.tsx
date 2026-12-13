@@ -362,7 +362,8 @@ function Landing({
           de trabajo.
         </h1>
         <p className="lead">
-          Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para compartir.
+          Analizá una aplicación real, aprobá su storyboard y generá un showcase listo para
+          compartir.
         </p>
         <div className={`connection-check ${connected ? 'ready' : ''}`}>
           <span>{connected ? <Check /> : <Settings />}</span>
@@ -434,13 +435,19 @@ function SettingsModal({
               Elegí cómo tobIAs genera la dirección creativa. Toda la ejecución permanece local.
             </p>
           </div>
-          <button className="close" onClick={() => requestClose()} aria-label="Cerrar configuración">
+          <button
+            className="close"
+            onClick={() => requestClose()}
+            aria-label="Cerrar configuración"
+          >
             <X />
           </button>
         </div>
         <LocalPreferences />
-        <GitHubCard state={github} />
-        <ChatGPTCard state={chatgpt} disconnect={disconnect} />
+        <div className="settings-connections-grid">
+          <ChatGPTCard state={chatgpt} disconnect={disconnect} />
+          <GitHubCard state={github} />
+        </div>
         <details>
           <summary>
             Conexiones avanzadas{' '}
@@ -534,62 +541,86 @@ function GitHubCard({ state }: { state: GitHubState }) {
     },
   });
   return (
-    <section className={`github-connection ${state.connected ? 'connected' : ''}`}>
-      <div className="github-connection-head">
-        <Code2 size={22} />
+    <section className={`connection-card ${state.connected ? 'connected' : ''}`}>
+      <div className="connection-card-head">
+        <span className="connection-card-icon">
+          <Code2 size={22} />
+        </span>
         <div>
-          <p className="eyebrow">REPOSITORIOS</p>
+          <p className="eyebrow">GITHUB</p>
           <h2>{state.connected ? `GitHub · ${state.login}` : 'Conectar GitHub'}</h2>
-          <p>
-            {state.connected
-              ? 'tobIAs puede listar y clonar los repositorios que autorizaste.'
-              : 'Autorizá tu cuenta para elegir repositorios públicos, privados y de organizaciones.'}
-          </p>
         </div>
       </div>
-      {!state.configured && (
-        <p className="error">La distribución todavía no tiene configurada la GitHub App de tobIAs.</p>
-      )}
-      {state.configured && !state.connected && (
-        <a className="github-connect" href="/api/github/connect">
-          <Code2 />
-          Conectar con GitHub
-        </a>
-      )}
+      <p className="connection-card-description">
+        {state.connected
+          ? 'tobIAs puede listar y clonar los repositorios que autorizaste.'
+          : 'Autorizá tu cuenta para elegir repositorios públicos, privados y de organizaciones.'}
+      </p>
       {state.connected && (
-        <button className="secondary" onClick={() => disconnectGitHub.mutate()}>
-          Desconectar GitHub
-        </button>
+        <small className="connection-card-status">
+          <Check size={13} /> App autorizada
+        </small>
+      )}
+      {!state.configured && (
+        <p className="error">
+          La distribución todavía no tiene configurada la GitHub App de tobIAs.
+        </p>
       )}
       {disconnectGitHub.error && <p className="error">{disconnectGitHub.error.message}</p>}
+      <div className="connection-card-action">
+        {state.configured && !state.connected && (
+          <a className="connection-primary" href="/api/github/connect">
+            <Code2 size={18} /> Conectar con GitHub
+          </a>
+        )}
+        {state.connected && (
+          <button
+            className="secondary"
+            disabled={disconnectGitHub.isPending}
+            onClick={() => disconnectGitHub.mutate()}
+          >
+            {disconnectGitHub.isPending && <LoaderCircle className="spin" size={16} />}
+            Desconectar GitHub
+          </button>
+        )}
+      </div>
     </section>
   );
 }
 function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: () => void }) {
   return (
-    <section className={`chatgpt-primary ${state.sharing ? 'connected' : ''}`}>
-      <p className="eyebrow">{state.sharing ? 'CUENTA ACTIVA' : 'RECOMENDADO · SIN API KEY'}</p>
-      <div className="chatgpt-layout">
+    <section className={`connection-card ${state.sharing ? 'connected' : ''}`}>
+      <div className="connection-card-head">
+        <span className="connection-card-icon">
+          <Sparkles size={22} />
+        </span>
         <div>
-          <h2>{state.sharing ? 'ChatGPT está conectado' : 'Usá tu plan de ChatGPT'}</h2>
-          <p>
+          <p className="eyebrow">CHATGPT</p>
+          <h2>
             {state.sharing
-              ? `tobIAs usará el plan autorizado de ${state.name ?? state.email ?? 'esta cuenta'} para dirigir el showcase.`
-              : 'Conectá una cuenta Plus o Pro elegible. tobIAs usa únicamente el permiso de inferencia que autorices; no accede a tus conversaciones.'}
-          </p>
-          {state.connected && (
-            <small>
-              <Check size={13} /> {state.email} · Uso del plan{' '}
-              {state.sharing ? 'habilitado' : 'no habilitado'}
-            </small>
-          )}
+              ? `ChatGPT · ${state.name ?? state.email ?? 'cuenta autorizada'}`
+              : 'Conectar ChatGPT'}
+          </h2>
         </div>
+      </div>
+      <p className="connection-card-description">
+        {state.sharing
+          ? 'tobIAs usará tu plan autorizado para generar la dirección creativa del showcase.'
+          : 'Conectá una cuenta Plus o Pro elegible sin configurar una API key.'}
+      </p>
+      {state.connected && (
+        <small className="connection-card-status">
+          <Check size={13} /> {state.email} · Uso del plan{' '}
+          {state.sharing ? 'habilitado' : 'no habilitado'}
+        </small>
+      )}
+      <div className="connection-card-action">
         {state.sharing ? (
           <button className="secondary" onClick={disconnect}>
             Desconectar ChatGPT
           </button>
         ) : (
-          <a className="chatgpt-button" href="/api/chatgpt/connect" data-oai-siwc-button>
+          <a className="connection-primary" href="/api/chatgpt/connect" data-oai-siwc-button>
             <LogIn size={18} /> Continuar con ChatGPT
           </a>
         )}
@@ -1056,7 +1087,7 @@ function CreateForm({
           {repoMode !== 'local' && repo && (
             <p className="repo-selected">
               <Check size={15} /> Listo para analizar:{' '}
-              {repoMode === 'github' ? selectedGithub?.name ?? 'Repositorio clonado' : gitUrl}
+              {repoMode === 'github' ? (selectedGithub?.name ?? 'Repositorio clonado') : gitUrl}
             </p>
           )}
         </fieldset>
@@ -1196,7 +1227,9 @@ function RunView({ id, again }: { id: string; again: () => void }) {
         </details>
       ) : (
         <>
-          <div className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : slow ? 'slow' : ''}`}>
+          <div
+            className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : slow ? 'slow' : ''}`}
+          >
             <span>
               {failed ? <X /> : waiting ? <ShieldCheck /> : <LoaderCircle className="spin" />}
             </span>
@@ -1411,14 +1444,14 @@ function CredentialDialog({
     }, 180);
   };
   const save = useMutation({
-      mutationFn: () =>
-        json(`/api/providers/${provider.id}/credential`, {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ apiKey: key }),
-        }),
-      onSuccess: () => requestClose(saved),
-    });
+    mutationFn: () =>
+      json(`/api/providers/${provider.id}/credential`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ apiKey: key }),
+      }),
+    onSuccess: () => requestClose(saved),
+  });
   return (
     <div
       className={`backdrop ${closing ? 'modal-closing' : ''}`}

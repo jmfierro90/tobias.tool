@@ -1,9 +1,48 @@
 import { readFileSync } from 'node:fs';
-import { describe,expect,it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PipelineStage } from '../packages/contracts/src/index.js';
 import { captureProfile, interactionProfile } from '../packages/capture-engine/src/index.js';
-describe('pipeline states',()=>it('rejects unknown persisted stages',()=>expect(()=>PipelineStage.parse('MAKING_MAGIC')).toThrow()));
-describe('capture quality profile',()=>it('uses a real-time friendly 16:9 source before 1080p delivery',()=>expect(captureProfile).toEqual({width:1280,height:720,fps:30})));
-describe('interaction synchronization',()=>it('bounds navigation and animation settling without fixed post-click delays',()=>{expect(interactionProfile.navigationTimeoutMs).toBeLessThanOrEqual(10_000);expect(interactionProfile.animationSettleTimeoutMs).toBeGreaterThan(1000);expect(interactionProfile.networkSettleTimeoutMs).toBeLessThan(interactionProfile.animationSettleTimeoutMs)}));
-describe('application branding',()=>it('uses the header logo for web and generated Windows icons',()=>{const icon='build/tobias.ico';const html=readFileSync('apps/studio/index.html','utf8');const manifest=readFileSync('apps/studio/public/manifest.webmanifest','utf8');const pkg=JSON.parse(readFileSync('package.json','utf8'));expect(html).toContain('/assets/tobias-avatar-logo.png');expect(manifest).toContain('/assets/tobias-avatar-logo.png');expect(readFileSync(icon).byteLength).toBeGreaterThan(0);expect(pkg.build.win.icon).toBe(icon);expect(pkg.build.nsis.installerIcon).toBe(icon);expect(pkg.build.nsis.uninstallerIcon).toBe(icon)}));
-describe('completed run presentation',()=>it('turns the completed status itself into the collapsed process accordion',()=>{const studio=readFileSync('apps/studio/src/main.tsx','utf8');expect(studio).toContain('complete ? (');expect(studio).toContain('<details className="live-status completed process-accordion">');expect(studio).not.toContain('<details className="process-accordion" open>');expect(studio.match(/Video generado y validado correctamente\./g)).toHaveLength(1)}));
+describe('pipeline states', () =>
+  it('rejects unknown persisted stages', () =>
+    expect(() => PipelineStage.parse('MAKING_MAGIC')).toThrow()));
+describe('capture quality profile', () =>
+  it('uses a real-time friendly 16:9 source before 1080p delivery', () =>
+    expect(captureProfile).toEqual({ width: 1280, height: 720, fps: 30 })));
+describe('interaction synchronization', () =>
+  it('bounds navigation and animation settling without fixed post-click delays', () => {
+    expect(interactionProfile.navigationTimeoutMs).toBeLessThanOrEqual(10_000);
+    expect(interactionProfile.animationSettleTimeoutMs).toBeGreaterThan(1000);
+    expect(interactionProfile.networkSettleTimeoutMs).toBeLessThan(
+      interactionProfile.animationSettleTimeoutMs,
+    );
+  }));
+describe('application branding', () =>
+  it('uses the header logo for web and generated Windows icons', () => {
+    const icon = 'build/tobias.ico';
+    const html = readFileSync('apps/studio/index.html', 'utf8');
+    const manifest = readFileSync('apps/studio/public/manifest.webmanifest', 'utf8');
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(html).toContain('/assets/tobias-avatar-logo.png');
+    expect(manifest).toContain('/assets/tobias-avatar-logo.png');
+    expect(readFileSync(icon).byteLength).toBeGreaterThan(0);
+    expect(pkg.build.win.icon).toBe(icon);
+    expect(pkg.build.nsis.installerIcon).toBe(icon);
+    expect(pkg.build.nsis.uninstallerIcon).toBe(icon);
+  }));
+describe('completed run presentation', () =>
+  it('turns the completed status itself into the collapsed process accordion', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('complete ? (');
+    expect(studio).toContain('<details className="live-status completed process-accordion">');
+    expect(studio).not.toContain('<details className="process-accordion" open>');
+    expect(studio.match(/Video generado y validado correctamente\./g)).toHaveLength(1);
+  }));
+describe('settings connections layout', () =>
+  it('presents ChatGPT and GitHub as matching cards in one responsive row', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const styles = readFileSync('apps/studio/src/chatgpt.css', 'utf8');
+    expect(studio).toContain('<div className="settings-connections-grid">');
+    expect(studio.match(/className={`connection-card/g)).toHaveLength(2);
+    expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(styles).toContain('@media (max-width: 820px)');
+  }));
