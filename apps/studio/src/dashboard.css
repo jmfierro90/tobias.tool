@@ -1,9 +1,15 @@
 .landing {
   max-width: none;
+  min-height: calc(100dvh - 112px);
+  padding-block: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(300px, .75fr);
   align-items: center;
   gap: clamp(44px, 7vw, 100px);
+}
+
+main:has(> .landing) {
+  padding-bottom: 0;
 }
 
 .header-actions .back {
