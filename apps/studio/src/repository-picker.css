@@ -5,6 +5,9 @@
   margin: 0;
   min-width: 0;
 }
+.repo-picker + .form-row {
+  padding-top: 24px;
+}
 .repo-picker legend {
   padding: 0 7px;
   color: #b9c4d8;
