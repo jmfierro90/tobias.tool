@@ -15,6 +15,8 @@ describe('interaction synchronization', () =>
     expect(interactionProfile.networkSettleTimeoutMs).toBeLessThan(
       interactionProfile.animationSettleTimeoutMs,
     );
+    expect(interactionProfile.hoverPreviewMs).toBeGreaterThanOrEqual(400);
+    expect(interactionProfile.postClickPauseMs).toBeGreaterThanOrEqual(800);
   }));
 describe('capture timeline', () =>
   it('records bounded scene ranges and renders only those ranges', () => {
@@ -23,16 +25,27 @@ describe('capture timeline', () =>
     expect(capture).toContain('startTimeMs');
     expect(capture).toContain('Math.min(action.durationMs, remaining, 3_000)');
     expect(capture).toContain('waitForLoadingIndicators');
+    expect(capture).toContain('timeout: 20_000');
     expect(render).toContain('buildTimedFilter');
     expect(render).toContain('trim=start=');
     expect(render).toContain('tpad=stop_mode=clone');
+    expect(render).toContain(": 'setpts=PTS-STARTPTS'");
   }));
 describe('output quality gate', () =>
   it('rejects videos whose rendered duration misses the storyboard target', () => {
     const core = readFileSync('packages/core/src/index.ts', 'utf8');
-    expect(core).toContain('durationToleranceSeconds');
+    expect(core).toContain('acceptedDurationRangeSeconds');
     expect(core).toContain('passed: qualityPassed');
     expect(core).toContain('if (!qualityPassed)');
+  }));
+describe('creative pacing', () =>
+  it('prioritizes a few meaningful interactions and never accelerates completed animations', () => {
+    const director = readFileSync('packages/ai-engine/src/index.ts', 'utf8');
+    const render = readFileSync('packages/render-engine/src/index.ts', 'utf8');
+    expect(director).toContain('use at most three scenes');
+    expect(director).toContain('never place two clicks back-to-back');
+    expect(director).toContain('meaningful in-page interactions');
+    expect(render).not.toContain('*(PTS-STARTPTS)');
   }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {

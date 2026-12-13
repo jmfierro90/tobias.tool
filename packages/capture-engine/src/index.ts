@@ -21,6 +21,8 @@ export const interactionProfile = {
   navigationTimeoutMs: 8_000,
   networkSettleTimeoutMs: 2_500,
   animationSettleTimeoutMs: 6_000,
+  hoverPreviewMs: 500,
+  postClickPauseMs: 900,
 } as const;
 
 export async function captureScenes(
@@ -84,6 +86,7 @@ export async function captureScenes(
             await waitForFiniteAnimations(page);
             await locator.hover({ timeout: 10_000 });
             await waitForFiniteAnimations(page);
+            await page.waitForTimeout(interactionProfile.hoverPreviewMs);
             const href = await locator.getAttribute('href').catch(() => null);
             const expectedUrl = href ? new URL(href, page.url()).href : null;
             await locator.click({ timeout: 10_000 });
@@ -95,6 +98,7 @@ export async function captureScenes(
                 })
                 .catch(() => undefined);
             await settlePage(page);
+            await page.waitForTimeout(interactionProfile.postClickPauseMs);
           }
           if (action.type === 'hover') {
             await waitForFiniteAnimations(page);
@@ -160,7 +164,7 @@ async function settlePage(page: Page) {
 async function waitForLoadingIndicators(page: Page) {
   const indicator = page.getByText(/^(loading|cargando)(\s|\.|…|$)/i).first();
   if (await indicator.isVisible().catch(() => false))
-    await indicator.waitFor({ state: 'hidden', timeout: 8_000 }).catch(() => undefined);
+    await indicator.waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
 }
 
 async function waitForFiniteAnimations(page: Page) {

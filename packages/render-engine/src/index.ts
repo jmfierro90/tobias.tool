@@ -73,9 +73,9 @@ function buildTimedFilter(
     const actual = Math.max(0.001, end - start);
     const target = (capture.targetDurationMs! / plannedTotalMs) * targetDurationSeconds;
     const timing =
-      actual > target
-        ? `setpts=${(target / actual).toFixed(6)}*(PTS-STARTPTS)`
-        : `setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${(target - actual).toFixed(3)}`;
+      actual < target
+        ? `setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${(target - actual).toFixed(3)}`
+        : 'setpts=PTS-STARTPTS';
     return `[${input}:v]trim=start=${start.toFixed(3)}:end=${end.toFixed(3)},${timing},fps=30,${deliveryScale()}[scene${index}]`;
   });
   return `${segments.join(';')};${captures.map((_, index) => `[scene${index}]`).join('')}concat=n=${captures.length}:v=1:a=0[outv]`;

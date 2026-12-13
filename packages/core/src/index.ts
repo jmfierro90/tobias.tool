@@ -102,12 +102,14 @@ export async function runPipeline(
     const actualDurationSeconds = Number(
       (metadata.format as Record<string, unknown> | undefined)?.duration ?? 0,
     );
-    const durationDeltaSeconds = Math.abs(actualDurationSeconds - storyboard.targetDurationSeconds);
-    const durationToleranceSeconds = Math.max(1, storyboard.targetDurationSeconds * 0.05);
+    const durationDeltaSeconds = actualDurationSeconds - storyboard.targetDurationSeconds;
+    const minimumDurationSeconds = storyboard.targetDurationSeconds * 0.9;
+    const maximumDurationSeconds = storyboard.targetDurationSeconds * 1.5;
     const qualityPassed =
       failedScenes.length === 0 &&
       Number.isFinite(actualDurationSeconds) &&
-      durationDeltaSeconds <= durationToleranceSeconds;
+      actualDurationSeconds >= minimumDurationSeconds &&
+      actualDurationSeconds <= maximumDurationSeconds;
     const manifest = {
       version: 1,
       generatedAt: new Date().toISOString(),
@@ -134,7 +136,7 @@ export async function runPipeline(
       expectedDurationSeconds: storyboard.targetDurationSeconds,
       actualDurationSeconds,
       durationDeltaSeconds,
-      durationToleranceSeconds,
+      acceptedDurationRangeSeconds: [minimumDurationSeconds, maximumDurationSeconds],
       mediaMetadata: metadata,
     };
     await writeJson(path.join(output, 'reports/quality-report.json'), qualityReport);
