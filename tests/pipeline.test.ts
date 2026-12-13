@@ -46,6 +46,15 @@ describe('settings connections layout', () =>
     expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(styles).toContain('@media (max-width: 820px)');
   }));
+describe('settings information hierarchy', () =>
+  it('separates local preferences, connected services and alternative AI providers', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('Configuración de tobIAs');
+    expect(studio).toContain('Identidad y carpeta de trabajo');
+    expect(studio).toContain('Cuentas y servicios');
+    expect(studio).toContain('Otros proveedores de IA');
+    expect(studio).toContain('Será la carpeta inicial al crear una composición');
+  }));
 describe('connection brand marks', () =>
   it('uses the corresponding OpenAI and GitHub logos in their cards', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

@@ -466,10 +466,8 @@ function SettingsModal({
         <div className="settings-head">
           <div>
             <p className="eyebrow">CONFIGURACIÓN</p>
-            <h2>Conexiones de IA</h2>
-            <p>
-              Elegí cómo tobIAs genera la dirección creativa. Toda la ejecución permanece local.
-            </p>
+            <h2>Configuración de tobIAs</h2>
+            <p>Administrá el espacio local y las cuentas que tobIAs puede utilizar.</p>
           </div>
           <button
             className="close"
@@ -480,13 +478,23 @@ function SettingsModal({
           </button>
         </div>
         <LocalPreferences />
-        <div className="settings-connections-grid">
-          <ChatGPTCard state={chatgpt} disconnect={disconnect} />
-          <GitHubCard state={github} />
-        </div>
+        <section className="settings-section">
+          <div className="settings-section-head">
+            <p className="eyebrow">CONEXIONES</p>
+            <h3>Cuentas y servicios</h3>
+            <p>
+              ChatGPT genera la dirección creativa. GitHub permite analizar el código y la
+              documentación de tus repositorios autorizados.
+            </p>
+          </div>
+          <div className="settings-connections-grid">
+            <ChatGPTCard state={chatgpt} disconnect={disconnect} />
+            <GitHubCard state={github} />
+          </div>
+        </section>
         <details>
           <summary>
-            Conexiones avanzadas{' '}
+            Otros proveedores de IA{' '}
             <span>{providers.filter((p) => p.connected).length} conectadas</span>
           </summary>
           <div className="grid settings-grid">
@@ -541,19 +549,21 @@ function LocalPreferences() {
     <section className="local-preferences">
       <div>
         <p className="eyebrow">ESPACIO LOCAL</p>
-        <h2>Perfil y almacenamiento</h2>
-        <p>Esta configuración y los outputs permanecen en tu computadora.</p>
+        <h2>Identidad y carpeta de trabajo</h2>
+        <p>Definí cómo se llama este espacio y dónde buscar proyectos por defecto.</p>
       </div>
       <label>
-        Nombre del espacio
+        <span>Nombre del espacio</span>
         <input value={profileName} onChange={(event) => setProfileName(event.target.value)} />
+        <small>Se muestra para identificar esta instalación local de tobIAs.</small>
       </label>
       <label>
-        Carpeta de trabajo predeterminada
+        <span>Carpeta de proyectos predeterminada</span>
         <input
           value={defaultWorkspace}
           onChange={(event) => setDefaultWorkspace(event.target.value)}
         />
+        <small>Será la carpeta inicial al crear una composición desde un repositorio local.</small>
       </label>
       <button
         className="primary"
@@ -561,7 +571,7 @@ function LocalPreferences() {
         onClick={() => save.mutate()}
       >
         {save.isPending ? <LoaderCircle className="spin" /> : <Check />}
-        Guardar configuración
+        Guardar espacio local
       </button>
       <ErrorNotice error={save.error} context="guardar la configuración" />
     </section>

@@ -454,6 +454,28 @@ textarea,
   border-radius: 15px;
 }
 
+.settings-section {
+  margin: 28px 0 24px;
+}
+
+.settings-section-head {
+  margin-bottom: 14px;
+}
+
+.settings-section-head h3 {
+  margin: 5px 0 7px;
+  color: #dce3f1;
+  font-size: 20px;
+}
+
+.settings-section-head > p:last-child {
+  max-width: 720px;
+  margin: 0;
+  color: #8d99ad;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .local-preferences > div,
 .local-preferences .error {
   grid-column: 1/-1;
@@ -473,6 +495,17 @@ textarea,
   gap: 7px;
   color: #b9c4d8;
   font-size: 13px;
+}
+
+.local-preferences label > span {
+  font-weight: 650;
+  color: #d5ddec;
+}
+
+.local-preferences label > small {
+  color: #758196;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .local-preferences input {
