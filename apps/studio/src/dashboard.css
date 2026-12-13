@@ -12,6 +12,20 @@ main:has(> .landing) {
   padding-bottom: 0;
 }
 
+main:has(> .wizard) {
+  padding-bottom: 30px;
+}
+
+body:has(.backdrop) {
+  overflow: hidden;
+}
+
+.settings-backdrop {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .wizard {
   padding: 30px 0 0;
 }

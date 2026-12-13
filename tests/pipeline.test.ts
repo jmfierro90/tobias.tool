@@ -82,3 +82,10 @@ describe('flow section heading', () =>
     expect(styles).toContain('clamp(34px, 4.5vw, 54px)');
     expect(styles).toContain('.wizard > .lead');
   }));
+describe('viewport overflow', () =>
+  it('avoids decorative page scroll while preserving overflow for long modal content', () => {
+    const styles = readFileSync('apps/studio/src/dashboard.css', 'utf8');
+    expect(styles).toContain('main:has(> .wizard)');
+    expect(styles).toContain('body:has(.backdrop)');
+    expect(styles).toContain('overflow-y: auto');
+  }));
