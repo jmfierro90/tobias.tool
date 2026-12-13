@@ -1105,6 +1105,7 @@ function CreateForm({
 }
 function RunView({ id, again }: { id: string; again: () => void }) {
   const [clock, setClock] = useState(Date.now());
+  const [draft, setDraft] = useState<Storyboard | null>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -1118,9 +1119,22 @@ function RunView({ id, again }: { id: string; again: () => void }) {
       },
     }),
     action = useMutation({
-      mutationFn: (a: 'approve' | 'cancel') => json(`/api/runs/${id}/${a}`, { method: 'POST' }),
+      mutationFn: (a: 'approve' | 'cancel') =>
+        json(`/api/runs/${id}/${a}`, {
+          method: 'POST',
+          ...(a === 'approve'
+            ? {
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ storyboard: draft }),
+              }
+            : {}),
+        }),
       onSuccess: () => client.invalidateQueries({ queryKey: ['run', id] }),
     });
+  useEffect(() => {
+    if (run?.stage === 'AWAITING_APPROVAL' && run.storyboard)
+      setDraft((current) => current ?? run.storyboard ?? null);
+  }, [run?.stage, run?.storyboard]);
   if (error)
     return (
       <section className="wizard recovery">
@@ -1194,27 +1208,92 @@ function RunView({ id, again }: { id: string; again: () => void }) {
         </div>
       </div>
       <Progress events={run.events} current={run.stage} />
-      {waiting && run.storyboard && (
+      {waiting && draft && (
         <div className="storyboard">
           <div className="story-head">
             <div>
-              <p className="eyebrow">STORYBOARD PROPUESTO</p>
-              <h2>{run.storyboard.creativeConcept}</h2>
-              <p>{run.storyboard.objective}</p>
+              <p className="eyebrow">STORYBOARD EJECUTABLE · EDITABLE</p>
+              <p className="storyboard-help">
+                Esto es lo que tobIAs ejecutará, no un prompt. Podés ajustar la dirección y los
+                tiempos; las acciones del navegador permanecen protegidas.
+              </p>
             </div>
             <span>
-              {run.storyboard.targetDurationSeconds}s · {run.storyboard.scenes.length} escenas
+              {draft.targetDurationSeconds}s · {draft.scenes.length} escenas
             </span>
           </div>
+          <div className="story-fields">
+            <label>
+              Concepto creativo
+              <input
+                value={draft.creativeConcept}
+                onChange={(event) => setDraft({ ...draft, creativeConcept: event.target.value })}
+              />
+            </label>
+            <label>
+              Objetivo
+              <textarea
+                value={draft.objective}
+                onChange={(event) => setDraft({ ...draft, objective: event.target.value })}
+              />
+            </label>
+            <label>
+              Audiencia
+              <input
+                value={draft.targetAudience}
+                onChange={(event) => setDraft({ ...draft, targetAudience: event.target.value })}
+              />
+            </label>
+          </div>
           <div className="scenes">
-            {run.storyboard.scenes.map((s, i) => (
+            {draft.scenes.map((s, i) => (
               <article key={s.id}>
                 <b>{String(i + 1).padStart(2, '0')}</b>
-                <div>
-                  <h3>{s.title}</h3>
-                  <p>{s.description}</p>
+                <div className="scene-fields">
+                  <input
+                    aria-label={`Título de escena ${i + 1}`}
+                    value={s.title}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        scenes: draft.scenes.map((scene, index) =>
+                          index === i ? { ...scene, title: event.target.value } : scene,
+                        ),
+                      })
+                    }
+                  />
+                  <textarea
+                    aria-label={`Descripción de escena ${i + 1}`}
+                    value={s.description}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        scenes: draft.scenes.map((scene, index) =>
+                          index === i ? { ...scene, description: event.target.value } : scene,
+                        ),
+                      })
+                    }
+                  />
                 </div>
-                <span>{Math.round(s.durationMs / 1000)}s</span>
+                <label className="scene-duration">
+                  Segundos
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={Math.round(s.durationMs / 1000)}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        scenes: draft.scenes.map((scene, index) =>
+                          index === i
+                            ? { ...scene, durationMs: Number(event.target.value) * 1000 }
+                            : scene,
+                        ),
+                      })
+                    }
+                  />
+                </label>
               </article>
             ))}
           </div>

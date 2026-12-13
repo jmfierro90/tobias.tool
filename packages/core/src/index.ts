@@ -1,7 +1,7 @@
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { PipelineStage, type PipelineStage as Stage } from '../../contracts/src/index.js';
+import { PipelineStage, type PipelineStage as Stage, type Storyboard } from '../../contracts/src/index.js';
 import { analyzeRepository, assertSafeRoot } from '../../repository-analyzer/src/index.js';
 import { exploreApplication } from '../../browser-explorer/src/index.js';
 import { directShowcase } from '../../ai-engine/src/index.js';
@@ -19,7 +19,7 @@ export type GenerateOptions = {
   autoApprove: boolean;
   revisionPrompt?: string;
   previousStoryboard?: unknown;
-  requestApproval?: () => Promise<boolean>;
+  requestApproval?: () => Promise<Storyboard | false>;
 };
 export async function runPipeline(
   options: GenerateOptions,
@@ -52,7 +52,7 @@ export async function runPipeline(
         ? `Revising direction with ${options.provider}`
         : `Directing with ${options.provider}`,
     );
-    const storyboard = await directShowcase({
+    let storyboard = await directShowcase({
       profile,
       application,
       provider: options.provider,
@@ -71,10 +71,13 @@ export async function runPipeline(
       );
       if (!options.requestApproval)
         return { status: 'PARTIALLY_COMPLETED' as const, outputDirectory: output, stage };
-      if (!(await options.requestApproval())) {
+      const approved = await options.requestApproval();
+      if (!approved) {
         await emit('CANCELLED', 'The storyboard was not approved.');
         return { status: 'CANCELLED' as const, outputDirectory: output, stage };
       }
+      storyboard = approved;
+      await writeJson(path.join(output, 'direction/storyboard.json'), storyboard);
     }
     await emit('CAPTURING', 'Executing approved declarative scenes');
     const captures = await captureScenes(

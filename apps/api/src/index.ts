@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { Storyboard, type Storyboard as StoryboardData } from '../../../packages/contracts/src/index.js';
 import {
   deleteCredential,
   getCredential,
@@ -74,7 +75,7 @@ type RunJob = {
   startedAt: string;
   updatedAt: string;
   error?: string;
-  approval?: { resolve: (approved: boolean) => void };
+  approval?: { resolve: (approved: StoryboardData | false) => void };
   result?: { status: string; outputDirectory: string; stage: string };
   input: RunRequest;
   parentId?: string;
@@ -427,7 +428,7 @@ app.post('/api/runs', async (request, reply) => {
       output,
       autoApprove: false,
       requestApproval: () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<StoryboardData | false>((resolve) => {
           job.approval = { resolve };
         }),
     },
@@ -568,7 +569,7 @@ app.post('/api/compositions/:id/revise', async (request, reply) => {
         revisionPrompt: body.data.prompt,
         previousStoryboard,
         requestApproval: () =>
-          new Promise<boolean>((resolve) => {
+          new Promise<StoryboardData | false>((resolve) => {
             job.approval = { resolve };
           }),
       },
@@ -648,9 +649,12 @@ app.post('/api/runs/:id/approve', async (request, reply) => {
   if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
   if (!job.approval)
     return reply.code(409).send({ error: 'La ejecución no está esperando aprobación' });
+  const storyboard = Storyboard.safeParse((request.body as { storyboard?: unknown } | undefined)?.storyboard);
+  if (!storyboard.success)
+    return reply.code(400).send({ error: storyboard.error.issues[0]?.message ?? 'Storyboard inválido' });
   const approval = job.approval;
   delete job.approval;
-  approval.resolve(true);
+  approval.resolve(storyboard.data);
   return { ok: true };
 });
 app.post('/api/runs/:id/cancel', async (request, reply) => {
