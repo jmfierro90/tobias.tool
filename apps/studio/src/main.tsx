@@ -1178,42 +1178,16 @@ function RunView({ id, again }: { id: string; again: () => void }) {
               : 'Creando tu showcase…'}
       </h1>
       <p className="lead">{run.error ?? run.message}</p>
-      <div
-        className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : complete ? 'completed' : slow ? 'slow' : ''}`}
-      >
-        <span>
-          {failed ? (
-            <X />
-          ) : waiting ? (
-            <ShieldCheck />
-          ) : complete ? (
-            <Check />
-          ) : (
-            <LoaderCircle className="spin" />
-          )}
-        </span>
-        <div>
-          <b>{stageName(run.stage)}</b>
-          <small>
-            {complete
-              ? 'Video generado y validado correctamente.'
-              : waiting
-                ? 'El storyboard está listo y espera tu aprobación.'
-                : failed
-                  ? 'Revisá el detalle anterior antes de reintentar.'
-                  : slow
-                    ? `Sigue trabajando en ${stageName(run.stage).toLowerCase()} · ${elapsed}s. Algunas etapas pueden tardar varios minutos.`
-                    : `Proceso activo · ${elapsed}s transcurridos · última señal hace ${quietSeconds}s.`}
-          </small>
-        </div>
-      </div>
       {complete ? (
-        <details className="process-accordion">
+        <details className="live-status completed process-accordion">
           <summary>
-            <span>
-              <Check size={17} />
-              Proceso completado
+            <span className="process-status-icon">
+              <Check />
             </span>
+            <div>
+              <b>{stageName(run.stage)}</b>
+              <small>Video generado y validado correctamente.</small>
+            </div>
             <span className="process-accordion-meta">
               {run.events.length} pasos <ChevronDown size={17} />
             </span>
@@ -1221,7 +1195,26 @@ function RunView({ id, again }: { id: string; again: () => void }) {
           <Progress events={run.events} current={run.stage} />
         </details>
       ) : (
-        <Progress events={run.events} current={run.stage} />
+        <>
+          <div className={`live-status ${failed ? 'failed' : waiting ? 'waiting' : slow ? 'slow' : ''}`}>
+            <span>
+              {failed ? <X /> : waiting ? <ShieldCheck /> : <LoaderCircle className="spin" />}
+            </span>
+            <div>
+              <b>{stageName(run.stage)}</b>
+              <small>
+                {waiting
+                  ? 'El storyboard está listo y espera tu aprobación.'
+                  : failed
+                    ? 'Revisá el detalle anterior antes de reintentar.'
+                    : slow
+                      ? `Sigue trabajando en ${stageName(run.stage).toLowerCase()} · ${elapsed}s. Algunas etapas pueden tardar varios minutos.`
+                      : `Proceso activo · ${elapsed}s transcurridos · última señal hace ${quietSeconds}s.`}
+              </small>
+            </div>
+          </div>
+          <Progress events={run.events} current={run.stage} />
+        </>
       )}
       {waiting && draft && (
         <div className="storyboard">
