@@ -544,7 +544,7 @@ function GitHubCard({ state }: { state: GitHubState }) {
     <section className={`connection-card ${state.connected ? 'connected' : ''}`}>
       <div className="connection-card-head">
         <span className="connection-card-icon">
-          <Code2 size={22} />
+          <img src="/assets/github-logo.svg" alt="" aria-hidden="true" />
         </span>
         <div>
           <p className="eyebrow">GITHUB</p>
@@ -592,7 +592,7 @@ function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: (
     <section className={`connection-card ${state.sharing ? 'connected' : ''}`}>
       <div className="connection-card-head">
         <span className="connection-card-icon">
-          <Sparkles size={22} />
+          <img src="/assets/openai-logo.svg" alt="" aria-hidden="true" />
         </span>
         <div>
           <p className="eyebrow">CHATGPT</p>

@@ -46,3 +46,15 @@ describe('settings connections layout', () =>
     expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(styles).toContain('@media (max-width: 820px)');
   }));
+describe('connection brand marks', () =>
+  it('uses the corresponding OpenAI and GitHub logos in their cards', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('src="/assets/openai-logo.svg"');
+    expect(studio).toContain('src="/assets/github-logo.svg"');
+    expect(readFileSync('apps/studio/public/assets/openai-logo.svg', 'utf8')).toContain(
+      '<title>OpenAI</title>',
+    );
+    expect(readFileSync('apps/studio/public/assets/github-logo.svg', 'utf8')).toContain(
+      '<title>GitHub</title>',
+    );
+  }));

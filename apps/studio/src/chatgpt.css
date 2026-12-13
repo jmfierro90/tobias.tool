@@ -38,6 +38,13 @@
   place-items: center;
 }
 
+.connection-card-icon img {
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
 .connection-card.connected .connection-card-icon {
   background: #183a30;
   color: #69d0aa;
