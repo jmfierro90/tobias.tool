@@ -46,6 +46,7 @@ type Pending = {
 };
 const pending = new Map<string, Pending>(),
   jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`));
+let sessionCache: Session | null | undefined;
 const encryptionKeyEntry = () => new AsyncEntry(service, 'chatgpt-encryption-key'),
   hostFile = path.join(authDataRoot, '.tobias', 'chatgpt-host-id'),
   sessionFile = path.join(authDataRoot, '.tobias', 'chatgpt-session.enc');
@@ -69,6 +70,7 @@ async function encryptionKey(create = false): Promise<Buffer | null> {
   return key;
 }
 async function storedSession(): Promise<Session | null> {
+  if (sessionCache !== undefined) return sessionCache;
   try {
     const envelope = JSON.parse(await readFile(sessionFile, 'utf8')) as {
         version: number;
@@ -84,8 +86,10 @@ async function storedSession(): Promise<Session | null> {
       decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
       decipher.final(),
     ]);
-    return JSON.parse(clear.toString('utf8')) as Session;
+    sessionCache = JSON.parse(clear.toString('utf8')) as Session;
+    return sessionCache;
   } catch {
+    sessionCache = null;
     return null;
   }
 }
@@ -105,6 +109,7 @@ async function saveSession(session: Session) {
   await mkdir(path.dirname(sessionFile), { recursive: true });
   await writeFile(temporary, envelope, { encoding: 'utf8', mode: 0o600 });
   await rename(temporary, sessionFile);
+  sessionCache = session;
 }
 async function hostId(): Promise<string> {
   try {
@@ -287,6 +292,7 @@ export async function disconnectChatGPT() {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  sessionCache = null;
 }
 export async function listChatGPTModels() {
   const session = await activeSession(),

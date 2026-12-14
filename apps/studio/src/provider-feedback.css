@@ -1,5 +1,15 @@
+.notice-presence {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+  transform: none !important;
+}
+
 .notice {
-  z-index: 50;
+  z-index: 1;
+  pointer-events: auto;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 .icon-button:disabled {
   opacity: 0.6;

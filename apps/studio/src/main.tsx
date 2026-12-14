@@ -193,7 +193,11 @@ function App() {
       queryKey: ['config'],
       queryFn: () => json('/api/config'),
     }),
-    { data: chatgpt = { connected: false, sharing: false } } = useQuery<ChatGPTState>({
+    {
+      data: chatgpt = { connected: false, sharing: false },
+      isPending: chatgptPending,
+      error: chatgptError,
+    } = useQuery<ChatGPTState>({
       queryKey: ['chatgpt'],
       queryFn: () => json('/api/chatgpt/status'),
       refetchOnWindowFocus: 'always',
@@ -343,11 +347,13 @@ function App() {
         <Landing
           connected={chatgpt.sharing || connected.length > 0}
           label={
-            chatgpt.sharing
-              ? `ChatGPT · ${chatgpt.email ?? 'plan autorizado'}`
-              : connected.length
-                ? `${connected.length} proveedor${connected.length === 1 ? '' : 'es'} conectado${connected.length === 1 ? '' : 's'}`
-                : 'Modo de prueba disponible'
+            chatgptPending
+              ? 'Comprobando la conexión con ChatGPT…'
+              : chatgpt.sharing
+                ? `ChatGPT · ${chatgpt.email ?? 'plan autorizado'}`
+                : connected.length
+                  ? `${connected.length} proveedor${connected.length === 1 ? '' : 'es'} conectado${connected.length === 1 ? '' : 's'}`
+                  : 'Modo de prueba disponible'
           }
           configure={openSettings}
           start={() => go('create')}
@@ -388,6 +394,9 @@ function App() {
         <SettingsModal
           providers={providers}
           chatgpt={chatgpt}
+          chatgptPending={chatgptPending}
+          chatgptError={chatgptError}
+          refreshChatGPT={() => qc.invalidateQueries({ queryKey: ['chatgpt'] })}
           github={github}
           close={() => setSettings(false)}
           disconnect={() => disconnect.mutate()}
@@ -461,6 +470,9 @@ function Landing({
 function SettingsModal({
   providers,
   chatgpt,
+  chatgptPending,
+  chatgptError,
+  refreshChatGPT,
   github,
   close,
   disconnect,
@@ -469,6 +481,9 @@ function SettingsModal({
 }: {
   providers: Provider[];
   chatgpt: ChatGPTState;
+  chatgptPending: boolean;
+  chatgptError: Error | null;
+  refreshChatGPT: () => void;
   github: GitHubState;
   close: () => void;
   disconnect: () => void;
@@ -522,7 +537,13 @@ function SettingsModal({
             </p>
           </div>
           <div className="settings-connections-grid">
-            <ChatGPTCard state={chatgpt} disconnect={disconnect} />
+            <ChatGPTCard
+              state={chatgpt}
+              pending={chatgptPending}
+              error={chatgptError}
+              refresh={refreshChatGPT}
+              disconnect={disconnect}
+            />
             <GitHubCard state={github} />
           </div>
         </section>
@@ -707,9 +728,21 @@ function GitHubCard({ state }: { state: GitHubState }) {
     </section>
   );
 }
-function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: () => void }) {
+function ChatGPTCard({
+  state,
+  pending,
+  error,
+  refresh,
+  disconnect,
+}: {
+  state: ChatGPTState;
+  pending: boolean;
+  error: Error | null;
+  refresh: () => void;
+  disconnect: () => void;
+}) {
   return (
-    <section className={`connection-card ${state.sharing ? 'connected' : ''}`}>
+    <section className={`connection-card ${state.connected ? 'connected' : ''}`}>
       <div className="connection-card-head">
         <span className="connection-card-icon">
           <img src="/assets/openai-logo.svg" alt="" aria-hidden="true" />
@@ -717,16 +750,26 @@ function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: (
         <div>
           <p className="eyebrow">CHATGPT</p>
           <h2>
-            {state.sharing
-              ? `ChatGPT · ${state.name ?? state.email ?? 'cuenta autorizada'}`
-              : 'Conectar ChatGPT'}
+            {pending
+              ? 'Comprobando ChatGPT…'
+              : error
+                ? 'No pudimos comprobar ChatGPT'
+                : state.connected
+                  ? `ChatGPT · ${state.name ?? state.email ?? 'cuenta conectada'}`
+                  : 'Conectar ChatGPT'}
           </h2>
         </div>
       </div>
       <p className="connection-card-description">
-        {state.sharing
-          ? 'tobIAs usará tu plan autorizado para generar la dirección creativa del showcase.'
-          : 'Conectá una cuenta Plus o Pro elegible sin configurar una API key.'}
+        {pending
+          ? 'Estamos verificando la sesión guardada de forma segura.'
+          : error
+            ? error.message
+            : state.sharing
+              ? 'tobIAs usará tu plan autorizado para generar la dirección creativa del showcase.'
+              : state.connected
+                ? 'La cuenta está conectada, pero falta autorizar el uso directo de tu plan.'
+                : 'Conectá una cuenta Plus o Pro elegible sin configurar una API key.'}
       </p>
       {state.connected && (
         <small className="connection-card-status">
@@ -735,20 +778,36 @@ function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: (
         </small>
       )}
       <div className="connection-card-action">
-        {state.sharing ? (
+        {pending ? (
+          <button className="secondary" disabled>
+            <LoaderCircle className="spin" size={16} /> Comprobando…
+          </button>
+        ) : error ? (
+          <button className="secondary" onClick={refresh}>
+            Reintentar comprobación
+          </button>
+        ) : state.sharing ? (
           <button className="secondary" onClick={disconnect}>
             Desconectar ChatGPT
           </button>
         ) : (
-          <a
-            className="connection-primary"
-            href="/api/chatgpt/connect"
-            target="_blank"
-            rel="noopener"
-            data-oai-siwc-button
-          >
-            <LogIn size={18} /> Continuar con ChatGPT
-          </a>
+          <>
+            <a
+              className="connection-primary"
+              href="/api/chatgpt/connect"
+              target="_blank"
+              rel="noopener"
+              data-oai-siwc-button
+            >
+              <LogIn size={18} />{' '}
+              {state.connected ? 'Completar autorización' : 'Continuar con ChatGPT'}
+            </a>
+            {state.connected && (
+              <button className="secondary" onClick={disconnect}>
+                Desconectar
+              </button>
+            )}
+          </>
         )}
       </div>
     </section>

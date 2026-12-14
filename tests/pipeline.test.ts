@@ -165,6 +165,15 @@ describe('settings connections layout', () =>
     expect(studio.match(/className={`connection-card/g)).toHaveLength(2);
     expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(styles).toContain('@media (max-width: 820px)');
+    expect(studio).toContain("'Comprobando ChatGPT…'");
+    expect(studio).toContain("'Completar autorización'");
+  }));
+describe('global alert layer', () =>
+  it('keeps notices above navigation and modal controls', () => {
+    const styles = readFileSync('apps/studio/src/provider-feedback.css', 'utf8');
+    expect(styles).toContain('.notice-presence');
+    expect(styles).toContain('z-index: 10000');
+    expect(styles).toContain('pointer-events: none');
   }));
 describe('settings information hierarchy', () =>
   it('separates local preferences, connected services and alternative AI providers', () => {
@@ -246,6 +255,9 @@ describe('external authorization navigation', () =>
     expect(desktop).toContain("window.webContents.on('will-navigate'");
     expect(desktop).toContain('shell.openExternal(url)');
     expect(studio).toContain('refetchIntervalInBackground: true');
+    const auth = readFileSync('packages/chatgpt-auth/src/index.ts', 'utf8');
+    expect(auth).toContain('let sessionCache: Session | null | undefined');
+    expect(auth).toContain('sessionCache = session');
   }));
 describe('remote repository flow', () =>
   it('prepares the selected repository automatically and exposes no clone button', () => {
