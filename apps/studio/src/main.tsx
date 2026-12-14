@@ -484,7 +484,7 @@ function SettingsModal({
             <X />
           </button>
         </div>
-        <LocalPreferences />
+        <LocalPreferences saved={() => requestClose()} />
         <section className="settings-section">
           <div className="settings-section-head">
             <p className="eyebrow">CONEXIONES</p>
@@ -526,9 +526,10 @@ function SettingsModal({
     </div>
   );
 }
-function LocalPreferences() {
+function LocalPreferences({ saved }: { saved: () => void }) {
   const qc = useQueryClient();
-  const { data } = useQuery<{ profileName: string; defaultWorkspace: string }>({
+  type SavedSettings = { profileName: string; defaultWorkspace: string };
+  const { data } = useQuery<SavedSettings>({
     queryKey: ['local-settings'],
     queryFn: () => json('/api/settings'),
   });
@@ -542,14 +543,26 @@ function LocalPreferences() {
   }, [data]);
   const save = useMutation({
     mutationFn: () =>
-      json('/api/settings', {
+      json<SavedSettings>('/api/settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ profileName, defaultWorkspace }),
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['local-settings'] });
-      qc.invalidateQueries({ queryKey: ['config'] });
+    onSuccess: async (stored) => {
+      qc.setQueryData<SavedSettings>(['local-settings'], stored);
+      qc.setQueryData<{ workspace: string; profileName: string; dataRoot: string }>(
+        ['config'],
+        (current) => ({
+          workspace: stored.defaultWorkspace,
+          profileName: stored.profileName,
+          dataRoot: current?.dataRoot ?? '',
+        }),
+      );
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['local-settings'] }),
+        qc.invalidateQueries({ queryKey: ['config'] }),
+      ]);
+      saved();
     },
   });
   const pickWorkspace = useMutation({

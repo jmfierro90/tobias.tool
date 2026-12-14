@@ -111,7 +111,7 @@ describe('settings information hierarchy', () =>
     expect(studio).toContain('Otros proveedores de IA');
     expect(studio).toContain('Será la carpeta inicial al crear una composición');
   }));
-describe('workspace preferences', () =>
+describe('workspace preferences', () => {
   it('uses the native directory picker and exposes the saved space name in navigation', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
     const api = readFileSync('apps/api/src/index.ts', 'utf8');
@@ -121,7 +121,19 @@ describe('workspace preferences', () =>
     expect(api).toContain("app.post('/api/system/pick-directory'");
     expect(api).toContain("const settingsFile = path.join(dataRoot, 'settings.json')");
     expect(desktop).toContain("TOBIAS_DATA_DIR: app.getPath('userData')");
-  }));
+  });
+  it('verifies persisted settings, updates consumers immediately and closes after success', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    expect(studio).toContain('<LocalPreferences saved={() => requestClose()} />');
+    expect(studio).toContain("qc.setQueryData<SavedSettings>(['local-settings'], stored)");
+    expect(studio).toContain("['config']");
+    expect(studio).toContain('saved();');
+    expect(api).toContain('await rename(temporaryFile, settingsFile)');
+    expect(api).toContain('const stored = await localSettings()');
+    expect(api).toContain('La configuración no pudo verificarse después de guardarla');
+  });
+});
 describe('home onboarding sequence', () =>
   it('places the two home actions near the top and labels their order', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

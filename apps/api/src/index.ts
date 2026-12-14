@@ -3,7 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
@@ -116,8 +116,22 @@ app.put('/api/settings', async (request, reply) => {
       .code(400)
       .send({ error: parsed.error.issues[0]?.message ?? 'Configuración inválida' });
   await mkdir(dataRoot, { recursive: true });
-  await writeFile(settingsFile, `${JSON.stringify(parsed.data, null, 2)}\n`);
-  return parsed.data;
+  const temporaryFile = `${settingsFile}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await writeFile(temporaryFile, `${JSON.stringify(parsed.data, null, 2)}\n`, 'utf8');
+    await rename(temporaryFile, settingsFile);
+  } finally {
+    await rm(temporaryFile, { force: true }).catch(() => undefined);
+  }
+  const stored = await localSettings();
+  if (
+    stored.profileName !== parsed.data.profileName ||
+    stored.defaultWorkspace !== parsed.data.defaultWorkspace
+  )
+    return reply
+      .code(500)
+      .send({ error: 'La configuración no pudo verificarse después de guardarla' });
+  return stored;
 });
 const managedReposRoot = path.join(dataRoot, 'workspace', 'repos');
 

@@ -2,6 +2,7 @@ node_modules/
 dist/
 output/
 workspace/
+/settings.json
 .env
 .tobias/
 playwright-report/
