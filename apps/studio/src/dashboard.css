@@ -595,6 +595,26 @@ textarea,
   padding: 12px;
 }
 
+.settings-directory-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.settings-directory-picker .secondary {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.settings-directory-picker svg {
+  width: 16px;
+  height: 16px;
+}
+
 .local-preferences .primary {
   justify-self: start;
 }
@@ -629,6 +649,10 @@ textarea,
     margin: 0;
   }
   .local-preferences {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-directory-picker {
     grid-template-columns: 1fr;
   }
 }

@@ -172,7 +172,7 @@ function App() {
       refetchOnWindowFocus: 'always',
       refetchInterval: 2000,
     }),
-    { data: config } = useQuery<{ workspace: string }>({
+    { data: config } = useQuery<{ workspace: string; profileName: string; dataRoot: string }>({
       queryKey: ['config'],
       queryFn: () => json('/api/config'),
     }),
@@ -301,6 +301,7 @@ function App() {
         create={() => go('create')}
         openSettings={openSettings}
         openLibrary={() => go('library')}
+        profileName={config?.profileName ?? 'Mi espacio'}
       />
       <Presence show={Boolean(notice)} className="notice-presence">
         <div className="notice">
@@ -551,6 +552,15 @@ function LocalPreferences() {
       qc.invalidateQueries({ queryKey: ['config'] });
     },
   });
+  const pickWorkspace = useMutation({
+    mutationFn: () =>
+      json<{ path: string }>('/api/system/pick-directory', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ initialPath: defaultWorkspace || undefined }),
+      }),
+    onSuccess: (selected) => setDefaultWorkspace(selected.path),
+  });
   return (
     <section className="local-preferences">
       <div>
@@ -565,10 +575,22 @@ function LocalPreferences() {
       </label>
       <label>
         <span>Carpeta de proyectos predeterminada</span>
-        <input
-          value={defaultWorkspace}
-          onChange={(event) => setDefaultWorkspace(event.target.value)}
-        />
+        <div className="settings-directory-picker">
+          <input
+            value={defaultWorkspace}
+            readOnly
+            aria-label="Carpeta de proyectos predeterminada"
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={pickWorkspace.isPending}
+            onClick={() => pickWorkspace.mutate()}
+          >
+            {pickWorkspace.isPending ? <LoaderCircle className="spin" /> : <FolderOpen />}
+            Buscar carpeta
+          </button>
+        </div>
         <small>Será la carpeta inicial al crear una composición desde un repositorio local.</small>
       </label>
       <button
@@ -580,6 +602,7 @@ function LocalPreferences() {
         Guardar espacio local
       </button>
       <ErrorNotice error={save.error} context="guardar la configuración" />
+      <ErrorNotice error={pickWorkspace.error} context="elegir la carpeta de proyectos" />
     </section>
   );
 }
@@ -686,12 +709,14 @@ function Header({
   create,
   openSettings,
   openLibrary,
+  profileName,
 }: {
   view: string;
   home: () => void;
   create: () => void;
   openSettings: () => void;
   openLibrary: () => void;
+  profileName: string;
 }) {
   return (
     <header>
@@ -714,7 +739,7 @@ function Header({
           <Clapperboard size={17} /> Nueva
         </button>
         <button className="settings-trigger" onClick={openSettings}>
-          <Settings size={17} /> Configuración
+          <Settings size={17} /> {profileName}
         </button>
       </div>
     </header>

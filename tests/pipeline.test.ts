@@ -111,6 +111,17 @@ describe('settings information hierarchy', () =>
     expect(studio).toContain('Otros proveedores de IA');
     expect(studio).toContain('Será la carpeta inicial al crear una composición');
   }));
+describe('workspace preferences', () =>
+  it('uses the native directory picker and exposes the saved space name in navigation', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    const desktop = readFileSync('apps/desktop/src/main.ts', 'utf8');
+    expect(studio).toContain("'/api/system/pick-directory'");
+    expect(studio).toContain('{profileName}');
+    expect(api).toContain("app.post('/api/system/pick-directory'");
+    expect(api).toContain("const settingsFile = path.join(dataRoot, 'settings.json')");
+    expect(desktop).toContain("TOBIAS_DATA_DIR: app.getPath('userData')");
+  }));
 describe('home onboarding sequence', () =>
   it('places the two home actions near the top and labels their order', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

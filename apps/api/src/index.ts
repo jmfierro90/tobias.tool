@@ -104,10 +104,10 @@ app.get('/api/providers', async () =>
     }),
   ),
 );
-app.get('/api/config', async () => ({
-  workspace: (await localSettings()).defaultWorkspace,
-  dataRoot,
-}));
+app.get('/api/config', async () => {
+  const settings = await localSettings();
+  return { workspace: settings.defaultWorkspace, profileName: settings.profileName, dataRoot };
+});
 app.get('/api/settings', async () => localSettings());
 app.put('/api/settings', async (request, reply) => {
   const parsed = SettingsSchema.safeParse(request.body);
@@ -153,29 +153,47 @@ function runCommand(
   });
 }
 
-app.post('/api/repositories/pick-local', async (_request, reply) => {
+async function pickNativeDirectory(description: string, initialPath?: string) {
   if (process.platform !== 'win32')
-    return reply
-      .code(501)
-      .send({ error: 'El selector nativo está disponible actualmente en Windows' });
+    throw new Error('El selector nativo está disponible actualmente en Windows');
   const script = [
     'Add-Type -AssemblyName System.Windows.Forms',
     '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
-    "$dialog.Description = 'Elegí el repositorio que tobIAs puede analizar'",
+    `$dialog.Description = '${description}'`,
     '$dialog.ShowNewFolderButton = $false',
+    'if ($env:TOBIAS_PICKER_START -and (Test-Path -LiteralPath $env:TOBIAS_PICKER_START)) { $dialog.SelectedPath = $env:TOBIAS_PICKER_START }',
     'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {',
     '  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
     '  Write-Output $dialog.SelectedPath',
     '}',
   ].join('; ');
+  const selected = await runCommand('powershell.exe', ['-NoProfile', '-STA', '-Command', script], {
+    visible: true,
+    timeoutMs: 10 * 60_000,
+    env: { ...process.env, ...(initialPath ? { TOBIAS_PICKER_START: initialPath } : {}) },
+  });
+  if (!selected) throw new Error('No se eligió ninguna carpeta');
+  return path.resolve(selected);
+}
+
+app.post('/api/system/pick-directory', async (request, reply) => {
+  const parsed = z.object({ initialPath: z.string().max(2000).optional() }).safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ error: 'La carpeta inicial no es válida' });
   try {
-    const selected = await runCommand(
-      'powershell.exe',
-      ['-NoProfile', '-STA', '-Command', script],
-      { visible: true, timeoutMs: 10 * 60_000 },
-    );
-    if (!selected) return reply.code(400).send({ error: 'No se eligió ninguna carpeta' });
-    return { path: path.resolve(selected) };
+    return {
+      path: await pickNativeDirectory(
+        'Elegí la carpeta de proyectos predeterminada de tobIAs',
+        parsed.data.initialPath,
+      ),
+    };
+  } catch (error) {
+    return reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+app.post('/api/repositories/pick-local', async (_request, reply) => {
+  try {
+    return { path: await pickNativeDirectory('Elegí el repositorio que tobIAs puede analizar') };
   } catch (error) {
     return reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
   }
