@@ -9,7 +9,7 @@ describe('capture quality profile', () =>
   it('uses a real-time friendly 16:9 source before 1080p delivery', () =>
     expect(captureProfile).toEqual({ width: 1280, height: 720, fps: 30 })));
 describe('interaction synchronization', () =>
-  it('bounds navigation and animation settling without fixed post-click delays', () => {
+  it('bounds navigation and requires a stable visual state around interactions', () => {
     expect(interactionProfile.navigationTimeoutMs).toBeLessThanOrEqual(10_000);
     expect(interactionProfile.animationSettleTimeoutMs).toBeGreaterThan(1000);
     expect(interactionProfile.networkSettleTimeoutMs).toBeLessThan(
@@ -17,6 +17,7 @@ describe('interaction synchronization', () =>
     );
     expect(interactionProfile.hoverPreviewMs).toBeGreaterThanOrEqual(400);
     expect(interactionProfile.postClickPauseMs).toBeGreaterThanOrEqual(800);
+    expect(interactionProfile.visualStabilityTimeoutMs).toBeGreaterThanOrEqual(10_000);
   }));
 describe('capture timeline', () =>
   it('records bounded scene ranges and renders only those ranges', () => {
@@ -28,13 +29,15 @@ describe('capture timeline', () =>
     expect(capture).toContain('timeout: 20_000');
     expect(render).toContain('buildTimedFilter');
     expect(render).toContain('trim=start=');
-    expect(render).toContain('tpad=stop_mode=clone');
-    expect(render).toContain(": 'setpts=PTS-STARTPTS'");
+    expect(render).not.toContain('tpad=stop_mode=clone');
+    expect(render).toContain('setpts=PTS-STARTPTS');
   }));
 describe('output quality gate', () =>
   it('rejects videos whose rendered duration misses the storyboard target', () => {
     const core = readFileSync('packages/core/src/index.ts', 'utf8');
     expect(core).toContain('acceptedDurationRangeSeconds');
+    expect(core).toContain('frozenRatio');
+    expect(readFileSync('packages/render-engine/src/index.ts', 'utf8')).toContain('freezedetect');
     expect(core).toContain('passed: qualityPassed');
     expect(core).toContain('if (!qualityPassed)');
   }));
@@ -46,6 +49,16 @@ describe('creative pacing', () =>
     expect(director).toContain('never place two clicks back-to-back');
     expect(director).toContain('meaningful in-page interactions');
     expect(render).not.toContain('*(PTS-STARTPTS)');
+  }));
+describe('storyboard timing feedback', () =>
+  it('shows requested, minimum and planned duration before approval', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('function TimingSummary');
+    expect(studio).toContain('Mínimo necesario');
+    expect(studio).toContain('Duración planificada');
+    expect(studio).toContain('<TimingSummary storyboard={draft} />');
+    expect(studio).toContain('function updateSceneDuration');
+    expect(readFileSync('apps/api/src/index.ts', 'utf8')).toContain('minimumSceneDurationMs');
   }));
 describe('portable CLI initialization', () =>
   it('exposes a global executable and repository guide commands', () => {

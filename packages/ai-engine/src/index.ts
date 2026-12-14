@@ -25,7 +25,11 @@ export async function directShowcase(input: {
   previousStoryboard?: unknown;
 }): Promise<StoryboardType> {
   if (input.provider === 'mock')
-    return mockStoryboard(input.application, input.targetDurationSeconds);
+    return planStoryboardTiming(
+      mockStoryboard(input.application, input.targetDurationSeconds),
+      input.targetDurationSeconds,
+      input.showcaseGuide,
+    );
   if (input.provider === 'chatgpt') {
     const schema = strictChatGPTSchema(z.toJSONSchema(Storyboard));
     const output = await chatGPTObject({
@@ -45,7 +49,11 @@ export async function directShowcase(input: {
         requiredJsonSchema: schema,
       }),
     });
-    return Storyboard.parse(output);
+    return planStoryboardTiming(
+      Storyboard.parse(output),
+      input.targetDurationSeconds,
+      input.showcaseGuide,
+    );
   }
   if (!isProviderId(input.provider))
     throw new Error(`Provider ${input.provider} is not implemented`);
@@ -83,7 +91,121 @@ export async function directShowcase(input: {
       application: input.application,
     }),
   });
-  return Storyboard.parse(result.output);
+  return planStoryboardTiming(
+    Storyboard.parse(result.output),
+    input.targetDurationSeconds,
+    input.showcaseGuide,
+  );
+}
+
+export function planStoryboardTiming(
+  source: StoryboardType,
+  requestedDurationSeconds: number,
+  guide?: ShowcaseGuide,
+): StoryboardType {
+  const warnings: string[] = [];
+  let scenes = source.scenes.map((scene) => {
+    const route = routeOf(scene.startUrl);
+    const highlight = guide?.highlights.find((item) => item.route === route);
+    const minimumVisibleMs = highlight?.minimumVisibleMs ?? 1_800;
+    const actions = ensureResultHold(scene.actions, minimumVisibleMs);
+    const minimumDurationMs = minimumSceneDurationMs({ ...scene, actions });
+    return { ...scene, actions, durationMs: Math.max(scene.durationMs, minimumDurationMs) };
+  });
+  const requestedMs = requestedDurationSeconds * 1000;
+  const preferredMaximumMs = requestedMs * 1.2;
+  while (scenes.length > 1 && sumSceneTime(scenes) > preferredMaximumMs) {
+    const removable = scenes
+      .map((scene, index) => ({
+        index,
+        score:
+          (guide?.highlights.find((item) => item.route === routeOf(scene.startUrl))?.priority ??
+            0) *
+            10 +
+          scene.visualImpact,
+      }))
+      .sort((a, b) => a.score - b.score)[0];
+    if (!removable) break;
+    warnings.push(`Se quitó “${scenes[removable.index]!.title}” porque el plan no entraba.`);
+    scenes = scenes.filter((_, index) => index !== removable.index);
+  }
+  const minimumMs = sumSceneTime(scenes);
+  const plannedMs = Math.max(requestedMs, minimumMs);
+  if (minimumMs > requestedMs)
+    warnings.push(
+      `Las interacciones necesitan al menos ${(minimumMs / 1000).toFixed(1)} s para mostrarse completas.`,
+    );
+  if (minimumMs < plannedMs) scenes = distributeRemainingTime(scenes, plannedMs - minimumMs);
+  return Storyboard.parse({
+    ...source,
+    scenes,
+    targetDurationSeconds: plannedMs / 1000,
+    timing: {
+      requestedDurationSeconds,
+      plannedDurationSeconds: plannedMs / 1000,
+      minimumDurationSeconds: minimumMs / 1000,
+      adjusted: plannedMs !== requestedMs || warnings.length > 0,
+      warnings,
+    },
+  });
+}
+
+export function minimumSceneDurationMs(scene: StoryboardType['scenes'][number]) {
+  return (
+    1_000 +
+    scene.actions.reduce<number>((total, action) => total + actionDurationEstimate(action), 0)
+  );
+}
+
+function actionDurationEstimate(action: StoryboardType['scenes'][number]['actions'][number]) {
+  if (action.type === 'hold') return action.durationMs;
+  if (action.type === 'click') return 4_000;
+  if (action.type === 'hover') return 1_500;
+  if (action.type === 'fill') return 1_800;
+  return Math.min(action.timeoutMs, 3_000);
+}
+
+function ensureResultHold(
+  actions: StoryboardType['scenes'][number]['actions'],
+  minimumVisibleMs: number,
+) {
+  const result = [...actions];
+  let trailingHoldMs = 0;
+  for (let index = result.length - 1; index >= 0 && result[index]?.type === 'hold'; index--)
+    trailingHoldMs += (result[index] as { durationMs: number }).durationMs;
+  let missing = Math.max(0, minimumVisibleMs - trailingHoldMs);
+  while (missing > 0 && result.length < 20) {
+    const durationMs = Math.min(3_000, missing);
+    result.push({ type: 'hold', durationMs });
+    missing -= durationMs;
+  }
+  return result;
+}
+
+function distributeRemainingTime(scenes: StoryboardType['scenes'], remainingMs: number) {
+  const result = scenes.map((scene) => ({ ...scene }));
+  let remaining = Math.round(remainingMs);
+  let index = 0;
+  while (remaining > 0 && result.some((scene) => scene.durationMs < 30_000)) {
+    const scene = result[index % result.length]!;
+    const addition = Math.min(remaining, 500, 30_000 - scene.durationMs);
+    scene.durationMs += addition;
+    remaining -= addition;
+    index++;
+  }
+  return result;
+}
+
+function sumSceneTime(scenes: StoryboardType['scenes']) {
+  return scenes.reduce((total, scene) => total + scene.durationMs, 0);
+}
+
+function routeOf(startUrl: string) {
+  try {
+    return new URL(startUrl, 'http://tobias.local').pathname;
+  } catch {
+    return '/';
+  }
 }
 
 export function strictChatGPTSchema(value: unknown): unknown {

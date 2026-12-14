@@ -33,6 +33,15 @@ export const Storyboard = z.object({
   targetAudience: z.string(),
   targetDurationSeconds: z.number().positive(),
   scenes: z.array(ScenePlan).min(1).max(8),
+  timing: z
+    .object({
+      requestedDurationSeconds: z.number().positive(),
+      plannedDurationSeconds: z.number().positive(),
+      minimumDurationSeconds: z.number().positive(),
+      adjusted: z.boolean(),
+      warnings: z.array(z.string()),
+    })
+    .optional(),
 });
 export const ShowcaseGuide = z.object({
   version: z.literal(1),

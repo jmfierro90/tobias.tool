@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ScenePlan, Storyboard } from '../packages/contracts/src/index.js';
-import { strictChatGPTSchema } from '../packages/ai-engine/src/index.js';
+import { planStoryboardTiming, strictChatGPTSchema } from '../packages/ai-engine/src/index.js';
 describe('scene contracts', () => {
   it('rejects arbitrary action types', () =>
     expect(() =>
@@ -82,6 +82,53 @@ describe('scene contracts', () => {
     });
     expect(edited.scenes[0]).toMatchObject({ title: 'Inicio editado', durationMs: 7000 });
     expect(edited.scenes[0]?.actions[0]?.type).toBe('hold');
+  });
+});
+describe('storyboard timing planner', () => {
+  it('enforces the guide result time and exposes an honest timing summary', () => {
+    const source = Storyboard.parse({
+      creativeConcept: 'x',
+      objective: 'x',
+      targetAudience: 'x',
+      targetDurationSeconds: 10,
+      scenes: [
+        {
+          id: 'flow',
+          title: 'Flow',
+          description: 'x',
+          startUrl: '/flow',
+          rationale: 'x',
+          visualImpact: 8,
+          durationMs: 2000,
+          expectedOutcome: 'x',
+          actions: [
+            { type: 'click', locator: { strategy: 'text', value: 'Abrir' } },
+            { type: 'hold', durationMs: 500 },
+          ],
+        },
+      ],
+    });
+    const planned = planStoryboardTiming(source, 10, {
+      version: 1,
+      objective: 'x',
+      highlights: [
+        {
+          id: 'flow',
+          title: 'Flow',
+          route: '/flow',
+          priority: 10,
+          show: ['resultado'],
+          minimumVisibleMs: 2500,
+        },
+      ],
+      avoid: [],
+    });
+    expect(planned.scenes[0]?.actions.at(-1)).toEqual({ type: 'hold', durationMs: 2000 });
+    expect(planned.timing).toMatchObject({
+      requestedDurationSeconds: 10,
+      plannedDurationSeconds: 10,
+    });
+    expect(planned.scenes.reduce((total, scene) => total + scene.durationMs, 0)).toBe(10_000);
   });
 });
 describe('ChatGPT storyboard schema', () =>

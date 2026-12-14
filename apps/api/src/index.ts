@@ -21,6 +21,7 @@ import {
   testCredential,
 } from '../../../packages/providers/src/index.js';
 import { runPipeline, type ProgressEvent } from '../../../packages/core/src/index.js';
+import { minimumSceneDurationMs } from '../../../packages/ai-engine/src/index.js';
 import {
   chatGPTStatus,
   completeChatGPTSignIn,
@@ -393,13 +394,13 @@ const RunInput = z
     url: z
       .string()
       .url()
-    .refine((value) => {
-      try {
-        return ['http:', 'https:'].includes(new URL(value).protocol);
-      } catch {
-        return false;
-      }
-    }, 'La URL debe usar HTTP(S)'),
+      .refine((value) => {
+        try {
+          return ['http:', 'https:'].includes(new URL(value).protocol);
+        } catch {
+          return false;
+        }
+      }, 'La URL debe usar HTTP(S)'),
     repo: z.string().min(1).max(2000).optional(),
     repositoryUrl: GitRepository.optional(),
     provider: z.union([
@@ -446,7 +447,9 @@ app.post('/api/runs', async (request, reply) => {
       model: 'Modelo',
       targetDurationSeconds: 'Duración',
     };
-    const invalidFields = new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'repository')));
+    const invalidFields = new Set(
+      parsed.error.issues.map((issue) => String(issue.path[0] ?? 'repository')),
+    );
     const guidance: Record<string, string> = {
       url: 'Ingresá una URL completa que comience con http:// o https://.',
       repo: 'Elegí una carpeta local que contenga el proyecto.',
@@ -456,8 +459,9 @@ app.post('/api/runs', async (request, reply) => {
       targetDurationSeconds: 'Indicá una duración entre 5 y 120 segundos.',
       repository: 'Elegí una sola fuente: carpeta local o repositorio remoto.',
     };
-    const details = [...invalidFields].map((field) =>
-      `${fieldNames[field] ?? 'Repositorio'}: ${guidance[field] ?? 'Revisá este valor.'}`,
+    const details = [...invalidFields].map(
+      (field) =>
+        `${fieldNames[field] ?? 'Repositorio'}: ${guidance[field] ?? 'Revisá este valor.'}`,
     );
     return reply.code(400).send({
       code: 'INVALID_RUN_INPUT',
@@ -734,6 +738,13 @@ app.post('/api/runs/:id/approve', async (request, reply) => {
     return reply
       .code(400)
       .send({ error: storyboard.error.issues[0]?.message ?? 'Storyboard inválido' });
+  const shortScene = storyboard.data.scenes.find(
+    (scene) => scene.durationMs < minimumSceneDurationMs(scene),
+  );
+  if (shortScene)
+    return reply.code(400).send({
+      error: `La escena “${shortScene.title}” necesita al menos ${(minimumSceneDurationMs(shortScene) / 1000).toFixed(1)} segundos para completar sus acciones.`,
+    });
   const approval = job.approval;
   delete job.approval;
   approval.resolve(storyboard.data);

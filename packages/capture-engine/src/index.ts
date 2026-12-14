@@ -21,6 +21,7 @@ export const interactionProfile = {
   navigationTimeoutMs: 8_000,
   networkSettleTimeoutMs: 2_500,
   animationSettleTimeoutMs: 6_000,
+  visualStabilityTimeoutMs: 12_000,
   hoverPreviewMs: 500,
   postClickPauseMs: 900,
 } as const;
@@ -83,9 +84,9 @@ export async function captureScenes(
           }
           const locator = resolveLocator(page, action.locator);
           if (action.type === 'click') {
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `antes de hacer clic en ${action.locator.value}`);
             await locator.hover({ timeout: 10_000 });
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `al enfocar ${action.locator.value}`);
             await page.waitForTimeout(interactionProfile.hoverPreviewMs);
             const href = await locator.getAttribute('href').catch(() => null);
             const expectedUrl = href ? new URL(href, page.url()).href : null;
@@ -101,17 +102,19 @@ export async function captureScenes(
             await page.waitForTimeout(interactionProfile.postClickPauseMs);
           }
           if (action.type === 'hover') {
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `antes de enfocar ${action.locator.value}`);
             await locator.hover({ timeout: 10_000 });
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `después de enfocar ${action.locator.value}`);
           }
           if (action.type === 'fill') {
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `antes de completar ${action.locator.value}`);
             await locator.fill(action.value, { timeout: 10_000 });
-            await waitForFiniteAnimations(page);
+            await requireVisualStability(page, `después de completar ${action.locator.value}`);
           }
-          if (action.type === 'waitForVisible')
+          if (action.type === 'waitForVisible') {
             await locator.waitFor({ state: 'visible', timeout: action.timeoutMs });
+            await requireVisualStability(page, `al mostrar ${action.locator.value}`);
+          }
         }
         const remaining = deadline - performance.now();
         if (remaining > 0) await page.waitForTimeout(remaining);
@@ -158,7 +161,7 @@ async function settlePage(page: Page) {
   await page
     .waitForLoadState('networkidle', { timeout: interactionProfile.networkSettleTimeoutMs })
     .catch(() => undefined);
-  await waitForFiniteAnimations(page);
+  await requireVisualStability(page, 'al preparar la página');
 }
 
 async function waitForLoadingIndicators(page: Page) {
@@ -167,19 +170,63 @@ async function waitForLoadingIndicators(page: Page) {
     await indicator.waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => undefined);
 }
 
-async function waitForFiniteAnimations(page: Page) {
-  await page
-    .waitForFunction(
-      () =>
-        document.getAnimations().filter((animation) => {
-          if (animation.playState !== 'running') return false;
-          const iterations = animation.effect?.getComputedTiming().iterations;
-          return iterations !== Number.POSITIVE_INFINITY;
-        }).length === 0,
-      undefined,
-      { timeout: interactionProfile.animationSettleTimeoutMs, polling: 50 },
-    )
-    .catch(() => undefined);
+async function requireVisualStability(page: Page, context: string) {
+  const stable = await waitForVisualStability(page);
+  if (!stable)
+    throw new Error(
+      `La interfaz no se estabilizó ${context} después de ${interactionProfile.visualStabilityTimeoutMs / 1000} s.`,
+    );
+}
+
+async function waitForVisualStability(page: Page) {
+  const startedAt = performance.now();
+  let previous = '';
+  let consecutive = 0;
+  while (performance.now() - startedAt < interactionProfile.visualStabilityTimeoutMs) {
+    await page.waitForTimeout(200);
+    const state = await page.evaluate(() => {
+      const animations = document.getAnimations();
+      const finiteAnimations = animations.filter((animation) => {
+        if (animation.playState !== 'running') return false;
+        return animation.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
+      }).length;
+      const infiniteTargets = new Set(
+        animations
+          .filter(
+            (animation) =>
+              animation.playState === 'running' &&
+              animation.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY,
+          )
+          .map((animation) => (animation.effect as KeyframeEffect | null)?.target)
+          .filter(Boolean),
+      );
+      const elements = Array.from(document.querySelectorAll('body *'))
+        .slice(0, 200)
+        .filter((element) => !infiniteTargets.has(element))
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [
+            Math.round(rect.x),
+            Math.round(rect.y),
+            Math.round(rect.width),
+            Math.round(rect.height),
+            style.opacity,
+            style.transform,
+            style.visibility,
+          ].join(':');
+        })
+        .join('|');
+      return { finiteAnimations, signature: elements };
+    });
+    const elapsed = performance.now() - startedAt;
+    if (elapsed >= 800 && state.finiteAnimations === 0 && state.signature === previous)
+      consecutive++;
+    else consecutive = 0;
+    if (consecutive >= 3) return true;
+    previous = state.signature;
+  }
+  return false;
 }
 
 function resolveLocator(

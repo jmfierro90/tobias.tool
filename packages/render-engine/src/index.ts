@@ -18,7 +18,6 @@ export const mediaToolPaths = { ffmpeg: resolvedFfmpegPath, ffprobe: ffprobePath
 export async function renderTrailer(
   captures: CaptureResult[],
   output: string,
-  targetDurationSeconds: number,
 ): Promise<{ master: string; clips: string[] }> {
   const valid = captures.filter((capture) => capture.success);
   if (!valid.length) throw new Error('No successful captures are available to render');
@@ -33,7 +32,7 @@ export async function renderTrailer(
   );
   const inputArgs = recordings.flatMap((recording) => ['-i', recording]);
   const filter = timed
-    ? buildTimedFilter(valid, recordings, targetDurationSeconds)
+    ? buildTimedFilter(valid, recordings)
     : `${recordings.map((_, index) => `[${index}:v]`).join('')}concat=n=${recordings.length}:v=1:a=0,fps=30,${deliveryScale()}[outv]`;
   await run(resolvedFfmpegPath, [
     '-y',
@@ -60,23 +59,12 @@ export async function renderTrailer(
   return { master, clips: recordings };
 }
 
-function buildTimedFilter(
-  captures: CaptureResult[],
-  recordings: string[],
-  targetDurationSeconds: number,
-) {
-  const plannedTotalMs = captures.reduce((total, capture) => total + capture.targetDurationMs!, 0);
+function buildTimedFilter(captures: CaptureResult[], recordings: string[]) {
   const segments = captures.map((capture, index) => {
     const input = recordings.indexOf(capture.video);
     const start = capture.startTimeMs! / 1000;
     const end = capture.endTimeMs! / 1000;
-    const actual = Math.max(0.001, end - start);
-    const target = (capture.targetDurationMs! / plannedTotalMs) * targetDurationSeconds;
-    const timing =
-      actual < target
-        ? `setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${(target - actual).toFixed(3)}`
-        : 'setpts=PTS-STARTPTS';
-    return `[${input}:v]trim=start=${start.toFixed(3)}:end=${end.toFixed(3)},${timing},fps=30,${deliveryScale()}[scene${index}]`;
+    return `[${input}:v]trim=start=${start.toFixed(3)}:end=${end.toFixed(3)},setpts=PTS-STARTPTS,fps=30,${deliveryScale()}[scene${index}]`;
   });
   return `${segments.join(';')};${captures.map((_, index) => `[scene${index}]`).join('')}concat=n=${captures.length}:v=1:a=0[outv]`;
 }
@@ -95,6 +83,38 @@ export async function probe(file: string): Promise<Record<string, unknown>> {
     file,
   ]);
   return JSON.parse(output);
+}
+export async function analyzeFreeze(file: string) {
+  const stderr = await runForLogs(resolvedFfmpegPath, [
+    '-hide_banner',
+    '-i',
+    file,
+    '-vf',
+    'freezedetect=n=-55dB:d=2',
+    '-an',
+    '-f',
+    'null',
+    '-',
+  ]);
+  const durations = [...stderr.matchAll(/freeze_duration:\s*([0-9.]+)/g)].map((match) =>
+    Number(match[1]),
+  );
+  return {
+    frozenDurationSeconds: durations.reduce((total, duration) => total + duration, 0),
+    frozenSegments: durations.length,
+  };
+}
+
+function runForLogs(command: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { shell: false, windowsHide: true });
+    let stderr = '';
+    child.stderr.on('data', (data) => (stderr += String(data)));
+    child.on('error', reject);
+    child.on('close', (code) =>
+      code === 0 ? resolve(stderr) : reject(new Error(`${command} failed (${code})`)),
+    );
+  });
 }
 function run(command: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {

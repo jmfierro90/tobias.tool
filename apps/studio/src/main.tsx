@@ -66,7 +66,7 @@ type Scene = {
   title: string;
   description: string;
   durationMs: number;
-  actions: unknown[];
+  actions: Array<{ type: string; durationMs?: number; timeoutMs?: number }>;
 };
 type Storyboard = {
   creativeConcept: string;
@@ -74,6 +74,13 @@ type Storyboard = {
   targetAudience: string;
   targetDurationSeconds: number;
   scenes: Scene[];
+  timing?: {
+    requestedDurationSeconds: number;
+    plannedDurationSeconds: number;
+    minimumDurationSeconds: number;
+    adjusted: boolean;
+    warnings: string[];
+  };
 };
 type Run = {
   id: string;
@@ -1322,6 +1329,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                 {draft.targetDurationSeconds}s · {draft.scenes.length} escenas
               </span>
             </div>
+            <TimingSummary storyboard={draft} />
             <div className="story-fields">
               <label>
                 Concepto creativo
@@ -1383,14 +1391,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                       max={30}
                       value={Math.round(s.durationMs / 1000)}
                       onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          scenes: draft.scenes.map((scene, index) =>
-                            index === i
-                              ? { ...scene, durationMs: Number(event.target.value) * 1000 }
-                              : scene,
-                          ),
-                        })
+                        setDraft(updateSceneDuration(draft, i, Number(event.target.value)))
                       }
                     />
                   </label>
@@ -1444,6 +1445,68 @@ function RunView({ id, again }: { id: string; again: () => void }) {
       </Presence>
     </section>
   );
+}
+function TimingSummary({ storyboard }: { storyboard: Storyboard }) {
+  const sceneSeconds =
+    storyboard.scenes.reduce((total, scene) => total + scene.durationMs, 0) / 1000;
+  const timing = storyboard.timing;
+  const requested = timing?.requestedDurationSeconds ?? storyboard.targetDurationSeconds;
+  const planned = timing?.plannedDurationSeconds ?? sceneSeconds;
+  const warnings = [
+    ...(timing?.warnings ?? []),
+    ...(Math.abs(sceneSeconds - planned) > 0.5
+      ? [`Las escenas suman ${sceneSeconds.toFixed(1)} s y el plan indica ${planned.toFixed(1)} s.`]
+      : []),
+  ];
+  return (
+    <div className={`timing-summary ${warnings.length ? 'warning' : ''}`}>
+      <div>
+        <span>Solicitado</span>
+        <b>{requested.toFixed(1)} s</b>
+      </div>
+      <div>
+        <span>Mínimo necesario</span>
+        <b>{(timing?.minimumDurationSeconds ?? sceneSeconds).toFixed(1)} s</b>
+      </div>
+      <div>
+        <span>Duración planificada</span>
+        <b>{planned.toFixed(1)} s</b>
+      </div>
+      {warnings.length > 0 && (
+        <ul>
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+function updateSceneDuration(storyboard: Storyboard, sceneIndex: number, seconds: number) {
+  const scenes = storyboard.scenes.map((scene, index) =>
+    index === sceneIndex ? { ...scene, durationMs: seconds * 1000 } : scene,
+  );
+  const plannedDurationSeconds =
+    scenes.reduce((total, scene) => total + scene.durationMs, 0) / 1000;
+  const requestedDurationSeconds =
+    storyboard.timing?.requestedDurationSeconds ?? storyboard.targetDurationSeconds;
+  return {
+    ...storyboard,
+    scenes,
+    targetDurationSeconds: plannedDurationSeconds,
+    timing: {
+      requestedDurationSeconds,
+      plannedDurationSeconds,
+      minimumDurationSeconds: storyboard.timing?.minimumDurationSeconds ?? plannedDurationSeconds,
+      adjusted: plannedDurationSeconds !== requestedDurationSeconds,
+      warnings:
+        plannedDurationSeconds !== requestedDurationSeconds
+          ? [
+              `Editaste las escenas a ${plannedDurationSeconds.toFixed(1)} s; el objetivo original era ${requestedDurationSeconds.toFixed(1)} s.`,
+            ]
+          : [],
+    },
+  };
 }
 function Progress({ events, current }: { events: Run['events']; current: string }) {
   return (

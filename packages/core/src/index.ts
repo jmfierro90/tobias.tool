@@ -11,7 +11,12 @@ import { analyzeRepository, assertSafeRoot } from '../../repository-analyzer/src
 import { exploreApplication } from '../../browser-explorer/src/index.js';
 import { directShowcase } from '../../ai-engine/src/index.js';
 import { captureScenes } from '../../capture-engine/src/index.js';
-import { mediaToolPaths, probe, renderTrailer } from '../../render-engine/src/index.js';
+import {
+  analyzeFreeze,
+  mediaToolPaths,
+  probe,
+  renderTrailer,
+} from '../../render-engine/src/index.js';
 
 export type ProgressEvent = { stage: Stage; message: string; timestamp: string };
 export type GenerateOptions = {
@@ -94,25 +99,26 @@ export async function runPipeline(
     );
     await writeJson(path.join(output, 'reports/captures.json'), captures);
     await emit('RENDERING', 'Composing successful captures with FFmpeg');
-    const render = await renderTrailer(
-      captures,
-      path.join(output, 'trailers'),
-      storyboard.targetDurationSeconds,
-    );
+    const render = await renderTrailer(captures, path.join(output, 'trailers'));
     await emit('VALIDATING_OUTPUT', 'Reading actual media metadata');
     const metadata = await probe(render.master);
+    const motion = await analyzeFreeze(render.master);
     const failedScenes = captures.filter((capture) => !capture.success);
     const actualDurationSeconds = Number(
       (metadata.format as Record<string, unknown> | undefined)?.duration ?? 0,
     );
     const durationDeltaSeconds = actualDurationSeconds - storyboard.targetDurationSeconds;
-    const minimumDurationSeconds = storyboard.targetDurationSeconds * 0.9;
-    const maximumDurationSeconds = storyboard.targetDurationSeconds * 1.5;
+    const minimumDurationSeconds = storyboard.targetDurationSeconds * 0.93;
+    const maximumDurationSeconds = storyboard.targetDurationSeconds * 1.2;
+    const frozenRatio = actualDurationSeconds
+      ? motion.frozenDurationSeconds / actualDurationSeconds
+      : 1;
     const qualityPassed =
       failedScenes.length === 0 &&
       Number.isFinite(actualDurationSeconds) &&
       actualDurationSeconds >= minimumDurationSeconds &&
-      actualDurationSeconds <= maximumDurationSeconds;
+      actualDurationSeconds <= maximumDurationSeconds &&
+      frozenRatio <= 0.65;
     const manifest = {
       version: 1,
       generatedAt: new Date().toISOString(),
@@ -140,6 +146,7 @@ export async function runPipeline(
       actualDurationSeconds,
       durationDeltaSeconds,
       acceptedDurationRangeSeconds: [minimumDurationSeconds, maximumDurationSeconds],
+      motion: { ...motion, frozenRatio },
       mediaMetadata: metadata,
     };
     await writeJson(path.join(output, 'reports/quality-report.json'), qualityReport);
@@ -147,7 +154,9 @@ export async function runPipeline(
       throw new Error(
         failedScenes.length
           ? `${failedScenes.length} escena(s) no pudieron capturarse correctamente.`
-          : `El video dura ${actualDurationSeconds.toFixed(1)} s, pero el objetivo era ${storyboard.targetDurationSeconds} s.`,
+          : frozenRatio > 0.65
+            ? `El video quedó congelado durante ${(frozenRatio * 100).toFixed(0)}% de su duración.`
+            : `El video dura ${actualDurationSeconds.toFixed(1)} s, pero el objetivo era ${storyboard.targetDurationSeconds} s.`,
       );
     await emit('COMPLETED', 'Showcase package generated and validated');
     return { status: 'COMPLETED' as const, outputDirectory: output, stage };
