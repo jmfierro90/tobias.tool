@@ -20,12 +20,17 @@ vi.mock('@napi-rs/keyring', () => ({
   },
 }));
 import {
+  chatGPTScopes,
   chatGPTStatus,
   describeChatGPTFailure,
   readChatGPTStream,
   startChatGPTSignIn,
 } from '../packages/chatgpt-auth/src/index.js';
 describe('ChatGPT local authorization', () => {
+  it('keeps the requested sharing scopes when OAuth omits an unchanged scope response', () => {
+    expect(chatGPTScopes()).toContain('chatgpt.tokens.use.direct');
+    expect(chatGPTScopes('openid profile')).toEqual(['openid', 'profile']);
+  });
   beforeEach(() => vault.clear());
   it('creates a dynamic PKCE authorization request without an API key', async () => {
     const url = new URL(await startChatGPTSignIn('http://127.0.0.1:4174'));

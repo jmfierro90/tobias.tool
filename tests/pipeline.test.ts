@@ -208,6 +208,7 @@ describe('external authorization navigation', () =>
     expect(desktop).toContain('url.startsWith(`${origin}/api/`)');
     expect(desktop).toContain("window.webContents.on('will-navigate'");
     expect(desktop).toContain('shell.openExternal(url)');
+    expect(studio).toContain('refetchIntervalInBackground: true');
   }));
 describe('remote repository flow', () =>
   it('prepares the selected repository automatically and exposes no clone button', () => {

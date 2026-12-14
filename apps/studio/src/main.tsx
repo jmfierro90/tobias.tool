@@ -192,6 +192,7 @@ function App() {
       queryFn: () => json('/api/chatgpt/status'),
       refetchOnWindowFocus: 'always',
       refetchInterval: 2000,
+      refetchIntervalInBackground: true,
     }),
     { data: github = { configured: false, connected: false } } = useQuery<GitHubState>({
       queryKey: ['github-status'],
@@ -235,6 +236,15 @@ function App() {
       qc.invalidateQueries({ queryKey: ['github-repositories'] });
     }
     if (githubError && !source) history.replaceState({}, '', location.pathname);
+  }, [qc]);
+  useEffect(() => {
+    const refreshChatGPT = () => void qc.invalidateQueries({ queryKey: ['chatgpt'] });
+    window.addEventListener('focus', refreshChatGPT);
+    document.addEventListener('visibilitychange', refreshChatGPT);
+    return () => {
+      window.removeEventListener('focus', refreshChatGPT);
+      document.removeEventListener('visibilitychange', refreshChatGPT);
+    };
   }, [qc]);
   useEffect(() => {
     if (

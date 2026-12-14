@@ -14,7 +14,16 @@ const ISSUER = 'https://auth.openai.com',
   AUTHORIZE = `${ISSUER}/api/accounts/authorize`,
   TOKEN = `${ISSUER}/api/accounts/oauth/token`,
   RESOURCE = 'https://api.openai.com/v1',
-  service = 'tobias-showcase-directoir';
+  REQUESTED_SCOPES = [
+    'openid',
+    'profile',
+    'email',
+    'offline_access',
+    'resource.invoke',
+    'chatgpt.tokens.use.direct',
+  ],
+  service = 'tobias-showcase-directoir',
+  authDataRoot = path.resolve(process.env.TOBIAS_DATA_DIR || '.');
 type Session = {
   email: string;
   name?: string;
@@ -38,8 +47,12 @@ type Pending = {
 const pending = new Map<string, Pending>(),
   jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks.json`));
 const encryptionKeyEntry = () => new AsyncEntry(service, 'chatgpt-encryption-key'),
-  hostFile = path.resolve('.tobias', 'chatgpt-host-id'),
-  sessionFile = path.resolve('.tobias', 'chatgpt-session.enc');
+  hostFile = path.join(authDataRoot, '.tobias', 'chatgpt-host-id'),
+  sessionFile = path.join(authDataRoot, '.tobias', 'chatgpt-session.enc');
+
+export function chatGPTScopes(granted?: string) {
+  return (granted?.trim() ? granted.split(' ') : REQUESTED_SCOPES).filter(Boolean);
+}
 async function encryptionKey(create = false): Promise<Buffer | null> {
   try {
     const saved = await encryptionKeyEntry().getPassword();
@@ -132,7 +145,7 @@ export async function startChatGPTSignIn(origin: string) {
     client_id: clientId,
     response_type: 'code',
     redirect_uri: redirectUri,
-    scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
+    scope: REQUESTED_SCOPES.join(' '),
     resource: RESOURCE,
     state,
     nonce,
@@ -186,9 +199,7 @@ export async function completeChatGPTSignIn(query: unknown) {
     verified.payload.sub !== previous.subject
   )
     throw new Error('La cuenta de ChatGPT no coincide con la conexión guardada');
-  const scopes = String(token.scope ?? '')
-    .split(' ')
-    .filter(Boolean);
+  const scopes = chatGPTScopes(token.scope);
   if (!scopes.includes('chatgpt.tokens.use.direct'))
     throw new Error('La cuenta se conectó, pero no autorizó el uso del plan de ChatGPT');
   const name = typeof verified.payload.name === 'string' ? verified.payload.name : null;
