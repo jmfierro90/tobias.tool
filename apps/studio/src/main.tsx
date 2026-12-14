@@ -105,6 +105,7 @@ type Run = {
     branch?: string;
     commit?: string;
   };
+  captureFailures?: Array<{ sceneId: string; title: string; error: string }>;
   storyboard?: Storyboard;
   manifest?: { assets: Array<{ title: string; description: string }> };
   events: Array<{ stage: string; message: string; timestamp: string }>;
@@ -1360,6 +1361,17 @@ function RunView({ id, again }: { id: string; again: () => void }) {
         <ErrorNotice error={run.error ?? run.message} context="generar el showcase" />
       ) : (
         <p className="lead">{run.message}</p>
+      )}
+      {failed && Boolean(run.captureFailures?.length) && (
+        <div className="capture-failures">
+          <b>Escenas que necesitan revisión</b>
+          {run.captureFailures?.map((failure) => (
+            <div key={failure.sceneId}>
+              <span>{failure.title}</span>
+              <small>{failure.error}</small>
+            </div>
+          ))}
+        </div>
       )}
       {complete ? (
         <details className="live-status completed process-accordion">

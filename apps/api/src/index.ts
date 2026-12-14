@@ -779,6 +779,7 @@ app.get('/api/runs/:id', async (request, reply) => {
   if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
   let storyboard: unknown;
   let manifest: unknown;
+  let captureFailures: Array<{ sceneId: string; title: string; error: string }> = [];
   if (job.stage === 'AWAITING_APPROVAL') {
     try {
       storyboard = JSON.parse(
@@ -795,6 +796,27 @@ app.get('/api/runs/:id', async (request, reply) => {
       /* completion state is settling */
     }
   }
+  if (job.stage === 'FAILED') {
+    try {
+      const captures = JSON.parse(
+        await readFile(path.join(job.output, 'reports/captures.json'), 'utf8'),
+      ) as Array<{ sceneId: string; success: boolean; error?: string }>;
+      const savedStoryboard = Storyboard.parse(
+        JSON.parse(await readFile(path.join(job.output, 'direction/storyboard.json'), 'utf8')),
+      );
+      captureFailures = captures
+        .filter((capture) => !capture.success)
+        .map((capture) => ({
+          sceneId: capture.sceneId,
+          title:
+            savedStoryboard.scenes.find((scene) => scene.id === capture.sceneId)?.title ??
+            capture.sceneId,
+          error: capture.error ?? 'La escena no pudo capturarse.',
+        }));
+    } catch {
+      /* a failure can happen before capture artifacts exist */
+    }
+  }
   return {
     id: job.id,
     stage: job.stage,
@@ -805,6 +827,7 @@ app.get('/api/runs/:id', async (request, reply) => {
     error: job.error,
     guideReference: job.guideReference,
     repositoryReference: job.repositoryReference,
+    captureFailures,
     storyboard,
     manifest,
   };

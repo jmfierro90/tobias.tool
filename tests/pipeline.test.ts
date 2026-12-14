@@ -27,10 +27,20 @@ describe('capture timeline', () =>
     expect(capture).toContain('Math.min(action.durationMs, remaining, 3_000)');
     expect(capture).toContain('waitForLoadingIndicators');
     expect(capture).toContain('timeout: 20_000');
+    expect(capture).toContain('requireLocatorStability');
+    expect(capture).not.toContain("requireVisualStability(page, 'al preparar la página')");
     expect(render).toContain('buildTimedFilter');
     expect(render).toContain('trim=start=');
     expect(render).not.toContain('tpad=stop_mode=clone');
     expect(render).toContain('setpts=PTS-STARTPTS');
+  }));
+describe('capture failure feedback', () =>
+  it('returns and renders the individual failed scenes', () => {
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(api).toContain('captureFailures = captures');
+    expect(studio).toContain('Escenas que necesitan revisión');
+    expect(studio).toContain('failure.error');
   }));
 describe('output quality gate', () =>
   it('rejects videos whose rendered duration misses the storyboard target', () => {
