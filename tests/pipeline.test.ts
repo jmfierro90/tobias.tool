@@ -96,12 +96,15 @@ describe('application branding', () =>
     const html = readFileSync('apps/studio/index.html', 'utf8');
     const manifest = readFileSync('apps/studio/public/manifest.webmanifest', 'utf8');
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    const brandStyles = readFileSync('apps/studio/src/brand.css', 'utf8');
     expect(html).toContain('/assets/tobias-avatar-logo.png');
     expect(manifest).toContain('/assets/tobias-avatar-logo.png');
     expect(readFileSync(icon).byteLength).toBeGreaterThan(0);
     expect(pkg.build.win.icon).toBe(icon);
     expect(pkg.build.nsis.installerIcon).toBe(icon);
     expect(pkg.build.nsis.uninstallerIcon).toBe(icon);
+    expect(brandStyles).toContain('position: sticky');
+    expect(brandStyles).toContain('backdrop-filter: blur(16px)');
   }));
 describe('completed run presentation', () =>
   it('turns the completed status itself into the collapsed process accordion', () => {
