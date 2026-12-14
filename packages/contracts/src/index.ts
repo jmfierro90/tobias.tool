@@ -34,6 +34,30 @@ export const Storyboard = z.object({
   targetDurationSeconds: z.number().positive(),
   scenes: z.array(ScenePlan).min(1).max(8),
 });
+export const ShowcaseGuide = z.object({
+  version: z.literal(1),
+  product: z
+    .object({
+      name: z.string().min(1).max(120),
+      audience: z.array(z.string().min(1).max(160)).max(8).default([]),
+    })
+    .optional(),
+  objective: z.string().min(1).max(1000),
+  highlights: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        title: z.string().min(1).max(120),
+        route: z.string().startsWith('/'),
+        priority: z.number().int().min(1).max(10),
+        show: z.array(z.string().min(1).max(300)).min(1).max(8),
+        minimumVisibleMs: z.number().int().min(500).max(10_000).default(1500),
+      }),
+    )
+    .min(1)
+    .max(12),
+  avoid: z.array(z.string().min(1).max(300)).max(12).default([]),
+});
 export const ProductProfile = z.object({
   productName: z.string(),
   description: z.string(),
@@ -85,6 +109,7 @@ export const PipelineStage = z.enum([
 ]);
 export type ScenePlan = z.infer<typeof ScenePlan>;
 export type Storyboard = z.infer<typeof Storyboard>;
+export type ShowcaseGuide = z.infer<typeof ShowcaseGuide>;
 export type ProductProfile = z.infer<typeof ProductProfile>;
 export type ApplicationMap = z.infer<typeof ApplicationMap>;
 export type PipelineStage = z.infer<typeof PipelineStage>;

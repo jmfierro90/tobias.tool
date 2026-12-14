@@ -47,6 +47,18 @@ describe('creative pacing', () =>
     expect(director).toContain('meaningful in-page interactions');
     expect(render).not.toContain('*(PTS-STARTPTS)');
   }));
+describe('portable CLI initialization', () =>
+  it('exposes a global executable and repository guide commands', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    const cli = readFileSync('apps/cli/src/index.ts', 'utf8');
+    const core = readFileSync('packages/core/src/index.ts', 'utf8');
+    expect(pkg.bin.tobias).toBe('dist/apps/cli/src/index.js');
+    expect(pkg.scripts['cli:install']).toContain('npm link');
+    expect(cli).toContain(".command('init')");
+    expect(cli).toContain(".command('validate')");
+    expect(core).toContain('.agents/skills/tobias-showcase');
+    expect(core).toContain('const showcaseGuide = await readShowcaseGuide(repo)');
+  }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {
     const icon = 'build/tobias.ico';

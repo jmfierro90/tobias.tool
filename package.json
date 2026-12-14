@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "tobias": "dist/apps/cli/src/index.js"
+  },
   "packageManager": "pnpm@10.28.1",
   "engines": {
     "node": ">=22 <25"
@@ -21,6 +24,7 @@
     "format": "prettier --write .",
     "check": "corepack pnpm build && corepack pnpm test",
     "tobias": "tsx apps/cli/src/index.ts",
+    "cli:install": "corepack pnpm build && npm link",
     "demo": "tsx examples/demo-app/server.ts",
     "build:studio": "vite build --config apps/studio/vite.config.ts",
     "studio": "vite build --config apps/studio/vite.config.ts && tsx watch apps/api/src/index.ts",

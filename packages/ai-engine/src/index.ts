@@ -7,6 +7,7 @@ import {
   Storyboard,
   type ApplicationMap,
   type ProductProfile,
+  type ShowcaseGuide,
   type Storyboard as StoryboardType,
 } from '../../contracts/src/index.js';
 import { getCredential, isProviderId } from '../../providers/src/index.js';
@@ -19,6 +20,7 @@ export async function directShowcase(input: {
   provider: string;
   model: string;
   targetDurationSeconds: number;
+  showcaseGuide?: ShowcaseGuide;
   revisionPrompt?: string;
   previousStoryboard?: unknown;
 }): Promise<StoryboardType> {
@@ -37,6 +39,7 @@ export async function directShowcase(input: {
         revisionPrompt: input.revisionPrompt,
         previousStoryboard: input.previousStoryboard,
         targetDurationSeconds: input.targetDurationSeconds,
+        editorialGuide: input.showcaseGuide,
         profile: input.profile,
         application: input.application,
         requiredJsonSchema: schema,
@@ -75,6 +78,7 @@ export async function directShowcase(input: {
       revisionPrompt: input.revisionPrompt,
       previousStoryboard: input.previousStoryboard,
       targetDurationSeconds: input.targetDurationSeconds,
+      editorialGuide: input.showcaseGuide,
       profile: input.profile,
       application: input.application,
     }),
