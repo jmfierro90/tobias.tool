@@ -81,6 +81,15 @@ describe('portable CLI initialization', () =>
     expect(core).toContain('.agents/skills/tobias-showcase');
     expect(core).toContain('const showcaseGuide = await readShowcaseGuide(repo)');
   }));
+describe('showcase guide proposal feedback', () =>
+  it('states whether the repository direction file was used', () => {
+    const core = readFileSync('packages/core/src/index.ts', 'utf8');
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(core).toContain("path: '.tobias/showcase.json'");
+    expect(core).toContain('found: Boolean(showcaseGuide)');
+    expect(studio).toContain('Dirección del repositorio encontrada y utilizada');
+    expect(studio).toContain('No se encontró una dirección en el repositorio');
+  }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {
     const icon = 'build/tobias.ico';

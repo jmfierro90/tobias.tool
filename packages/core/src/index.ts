@@ -18,7 +18,17 @@ import {
   renderTrailer,
 } from '../../render-engine/src/index.js';
 
-export type ProgressEvent = { stage: Stage; message: string; timestamp: string };
+export type GuideReference = {
+  path: '.tobias/showcase.json';
+  found: boolean;
+  highlightCount: number;
+};
+export type ProgressEvent = {
+  stage: Stage;
+  message: string;
+  timestamp: string;
+  guideReference?: GuideReference;
+};
 export type GenerateOptions = {
   url: string;
   repo: string;
@@ -38,9 +48,14 @@ export async function runPipeline(
   const output = path.resolve(options.output);
   await mkdir(output, { recursive: true });
   let stage: Stage = 'IDLE';
-  const emit = async (next: Stage, message: string) => {
+  const emit = async (next: Stage, message: string, guideReference?: GuideReference) => {
     stage = PipelineStage.parse(next);
-    const event = { stage, message, timestamp: new Date().toISOString() };
+    const event = {
+      stage,
+      message,
+      timestamp: new Date().toISOString(),
+      ...(guideReference ? { guideReference } : {}),
+    };
     onProgress(event);
     await writeJson(path.join(output, 'execution-state.json'), event);
   };
@@ -51,7 +66,17 @@ export async function runPipeline(
     const app = new URL(options.url);
     if (!['http:', 'https:'].includes(app.protocol))
       throw new Error('Application URL must use HTTP(S)');
-    await emit('ANALYZING_REPOSITORY', 'Collecting safe, targeted source evidence');
+    await emit(
+      'ANALYZING_REPOSITORY',
+      showcaseGuide
+        ? 'Archivo de dirección encontrado y cargado; analizando el repositorio.'
+        : 'No se encontró un archivo de dirección; analizando el repositorio automáticamente.',
+      {
+        path: '.tobias/showcase.json',
+        found: Boolean(showcaseGuide),
+        highlightCount: showcaseGuide?.highlights.length ?? 0,
+      },
+    );
     const profile = await analyzeRepository(repo);
     await writeJson(path.join(output, 'analysis/product-profile.json'), profile);
     await emit('EXPLORING_APPLICATION', 'Inspecting the live application');

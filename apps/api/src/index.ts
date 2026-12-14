@@ -20,7 +20,11 @@ import {
   saveCredential,
   testCredential,
 } from '../../../packages/providers/src/index.js';
-import { runPipeline, type ProgressEvent } from '../../../packages/core/src/index.js';
+import {
+  runPipeline,
+  type GuideReference,
+  type ProgressEvent,
+} from '../../../packages/core/src/index.js';
 import {
   formatStoryboardIssues,
   minimumSceneDurationMs,
@@ -89,6 +93,7 @@ type RunJob = {
   input: RunRequest;
   parentId?: string;
   revisionPrompt?: string;
+  guideReference?: GuideReference;
 };
 const jobs = new Map<string, RunJob>();
 
@@ -464,6 +469,7 @@ async function persistJob(job: RunJob) {
         input: job.input,
         parentId: job.parentId,
         revisionPrompt: job.revisionPrompt,
+        guideReference: job.guideReference,
         error: job.error,
       },
       null,
@@ -532,6 +538,7 @@ app.post('/api/runs', async (request, reply) => {
     job.message = event.message;
     job.updatedAt = event.timestamp;
     job.events.push(event);
+    if (event.guideReference) job.guideReference = event.guideReference;
     void persistJob(job);
   };
   void (async () => {
@@ -602,6 +609,7 @@ async function archivedJob(id: string): Promise<RunJob | null> {
       input: RunRequest;
       parentId?: string;
       revisionPrompt?: string;
+      guideReference?: GuideReference;
       error?: string;
     };
     return {
@@ -614,6 +622,7 @@ async function archivedJob(id: string): Promise<RunJob | null> {
       input: saved.input,
       ...(saved.parentId ? { parentId: saved.parentId } : {}),
       ...(saved.revisionPrompt ? { revisionPrompt: saved.revisionPrompt } : {}),
+      ...(saved.guideReference ? { guideReference: saved.guideReference } : {}),
       ...(saved.error ? { error: saved.error } : {}),
       events: [
         {
@@ -676,6 +685,7 @@ app.post('/api/compositions/:id/revise', async (request, reply) => {
       job.message = event.message;
       job.updatedAt = event.timestamp;
       job.events.push(event);
+      if (event.guideReference) job.guideReference = event.guideReference;
       void persistJob(job);
     };
     void (async () => {
@@ -754,6 +764,7 @@ app.get('/api/runs/:id', async (request, reply) => {
     updatedAt: job.updatedAt,
     events: job.events,
     error: job.error,
+    guideReference: job.guideReference,
     storyboard,
     manifest,
   };

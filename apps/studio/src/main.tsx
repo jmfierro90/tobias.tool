@@ -89,6 +89,11 @@ type Run = {
   startedAt?: string;
   updatedAt?: string;
   error?: string;
+  guideReference?: {
+    path: '.tobias/showcase.json';
+    found: boolean;
+    highlightCount: number;
+  };
   storyboard?: Storyboard;
   manifest?: { assets: Array<{ title: string; description: string }> };
   events: Array<{ stage: string; message: string; timestamp: string }>;
@@ -1370,6 +1375,23 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                 {draft.targetDurationSeconds}s · {draft.scenes.length} escenas
               </span>
             </div>
+            {run.guideReference && (
+              <div className={`guide-reference ${run.guideReference.found ? 'found' : 'missing'}`}>
+                <span>{run.guideReference.found ? <Check /> : <AlertTriangle />}</span>
+                <div>
+                  <b>
+                    {run.guideReference.found
+                      ? 'Dirección del repositorio encontrada y utilizada'
+                      : 'No se encontró una dirección en el repositorio'}
+                  </b>
+                  <small>
+                    {run.guideReference.found
+                      ? `${run.guideReference.path} aportó ${run.guideReference.highlightCount} ${run.guideReference.highlightCount === 1 ? 'indicación' : 'indicaciones'} a esta propuesta.`
+                      : `No existe ${run.guideReference.path}; esta propuesta se creó a partir del análisis automático del código y la aplicación.`}
+                  </small>
+                </div>
+              </div>
+            )}
             <TimingSummary storyboard={draft} />
             <div className="story-fields">
               <label>

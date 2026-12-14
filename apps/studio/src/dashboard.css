@@ -178,6 +178,57 @@ body:has(.backdrop) {
   line-height: 1.5;
 }
 
+.guide-reference {
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid #51452a;
+  border-radius: 11px;
+  background: #1a1710;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.guide-reference.found {
+  border-color: #315b4c;
+  background: #0f1a17;
+}
+
+.guide-reference > span {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #e5bd5d;
+  background: #352d18;
+}
+
+.guide-reference.found > span {
+  color: #69d0aa;
+  background: #193d31;
+}
+
+.guide-reference svg {
+  width: 16px;
+  height: 16px;
+}
+
+.guide-reference b,
+.guide-reference small {
+  display: block;
+}
+
+.guide-reference small {
+  margin-top: 3px;
+  color: #8d96a8;
+  line-height: 1.45;
+}
+
 .story-fields {
   margin-top: 24px;
   display: grid;
