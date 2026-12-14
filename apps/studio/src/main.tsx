@@ -657,7 +657,12 @@ function GitHubCard({ state }: { state: GitHubState }) {
       <ErrorNotice error={disconnectGitHub.error} context="desconectar GitHub" />
       <div className="connection-card-action">
         {state.configured && !state.connected && (
-          <a className="connection-primary" href="/api/github/connect">
+          <a
+            className="connection-primary"
+            href="/api/github/connect"
+            target="_blank"
+            rel="noopener"
+          >
             <Code2 size={18} /> Conectar con GitHub
           </a>
         )}
@@ -708,7 +713,13 @@ function ChatGPTCard({ state, disconnect }: { state: ChatGPTState; disconnect: (
             Desconectar ChatGPT
           </button>
         ) : (
-          <a className="connection-primary" href="/api/chatgpt/connect" data-oai-siwc-button>
+          <a
+            className="connection-primary"
+            href="/api/chatgpt/connect"
+            target="_blank"
+            rel="noopener"
+            data-oai-siwc-button
+          >
             <LogIn size={18} /> Continuar con ChatGPT
           </a>
         )}
@@ -826,7 +837,12 @@ function ProviderCard({
           </button>
         </div>
       ) : p.auth === 'oauth' ? (
-        <a className="primary full" href="/api/providers/openrouter/oauth/start">
+        <a
+          className="primary full"
+          href="/api/providers/openrouter/oauth/start"
+          target="_blank"
+          rel="noopener"
+        >
           <LogIn size={16} /> Iniciar sesión
         </a>
       ) : (

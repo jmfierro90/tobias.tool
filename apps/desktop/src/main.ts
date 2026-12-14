@@ -56,8 +56,14 @@ async function createWindow() {
     },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url);
+    if (url.startsWith('https://') || url.startsWith(`${origin}/api/`))
+      void shell.openExternal(url);
     return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (new URL(url).origin === origin) return;
+    event.preventDefault();
+    if (url.startsWith('https://')) void shell.openExternal(url);
   });
   await window.loadURL(origin);
   window.once('ready-to-show', () => window.show());

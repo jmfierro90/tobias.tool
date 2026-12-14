@@ -162,6 +162,26 @@ describe('connection brand marks', () =>
       '<title>GitHub</title>',
     );
   }));
+describe('external authorization navigation', () =>
+  it('opens authorization flows outside the current tobIAs view', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const desktop = readFileSync('apps/desktop/src/main.ts', 'utf8');
+    for (const route of [
+      '/api/github/connect',
+      '/api/chatgpt/connect',
+      '/api/providers/openrouter/oauth/start',
+    ]) {
+      const link = studio.slice(
+        studio.indexOf(`href="${route}"`),
+        studio.indexOf(`href="${route}"`) + 180,
+      );
+      expect(link).toContain('target="_blank"');
+      expect(link).toContain('rel="noopener"');
+    }
+    expect(desktop).toContain('url.startsWith(`${origin}/api/`)');
+    expect(desktop).toContain("window.webContents.on('will-navigate'");
+    expect(desktop).toContain('shell.openExternal(url)');
+  }));
 describe('remote repository flow', () =>
   it('prepares the selected repository automatically and exposes no clone button', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
