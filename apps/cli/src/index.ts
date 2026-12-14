@@ -48,7 +48,7 @@ program
   .option('--output <path>', 'artifact directory', './output')
   .option('--provider <provider>', 'chatgpt, mock, openrouter, openai, anthropic or google', 'mock')
   .option('--model <model>', 'provider model', process.env.TOBIAS_MODEL ?? 'gpt-5-mini')
-  .option('--duration <seconds>', 'target trailer duration', '30')
+  .option('--duration <seconds>', 'optional target trailer duration; defaults to automatic')
   .option('--auto-approve', 'execute the generated storyboard')
   .action(async (options) => {
     const result = await runPipeline(
@@ -58,7 +58,7 @@ program
         output: options.output,
         provider: options.provider,
         model: options.model,
-        targetDurationSeconds: Number(options.duration),
+        ...(options.duration ? { targetDurationSeconds: Number(options.duration) } : {}),
         autoApprove: Boolean(options.autoApprove),
       },
       (event) => console.log(`[${event.stage}] ${event.message}`),

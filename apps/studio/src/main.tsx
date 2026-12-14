@@ -101,7 +101,7 @@ type Composition = {
   updatedAt: string;
   parentId?: string;
   revisionPrompt?: string;
-  input: { url: string; repo: string; provider: string; targetDurationSeconds: number };
+  input: { url: string; repo: string; provider: string; targetDurationSeconds?: number };
 };
 type GitHubRepository = {
   name: string;
@@ -911,7 +911,9 @@ function Compositions({ open }: { open: (id: string) => void }) {
               <p>{item.input.url}</p>
               <small>
                 {new Date(item.updatedAt).toLocaleString()} · {item.input.provider} ·{' '}
-                {item.input.targetDurationSeconds}s
+                {item.input.targetDurationSeconds
+                  ? `${item.input.targetDurationSeconds}s`
+                  : 'Duración calculada por el storyboard'}
               </small>
             </div>
             <div className="composition-actions">
@@ -1003,8 +1005,7 @@ function CreateForm({
     [githubMenu, setGithubMenu] = useState(false),
     [provider, setProvider] = useState(chatgpt.sharing ? 'chatgpt' : 'mock'),
     chosen = choices.find((x) => x.id === provider) ?? choices[0]!,
-    [model, setModel] = useState(chosen.defaultModel),
-    [duration, setDuration] = useState(30);
+    [model, setModel] = useState(chosen.defaultModel);
   const modelQuery = useQuery<Array<{ id: string; name: string }>>({
     queryKey: ['available-models', provider],
     queryFn: () =>
@@ -1055,7 +1056,6 @@ function CreateForm({
           ...(repoMode === 'local' ? { repo } : { repositoryUrl }),
           provider,
           model,
-          targetDurationSeconds: duration,
         }),
       }),
     onSuccess: (d) => created(d.id),
@@ -1218,16 +1218,6 @@ function CreateForm({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Duración
-            <input
-              type="number"
-              min={5}
-              max={120}
-              value={duration}
-              onChange={(e) => setDuration(Number(e.target.value))}
-            />
           </label>
         </div>
         <ErrorNotice error={modelQuery.error} context="cargar los modelos disponibles" />
@@ -1512,7 +1502,7 @@ function TimingSummary({ storyboard }: { storyboard: Storyboard }) {
   return (
     <div className={`timing-summary ${warnings.length ? 'warning' : ''}`}>
       <div>
-        <span>Solicitado</span>
+        <span>Propuesta inicial</span>
         <b>{requested.toFixed(1)} s</b>
       </div>
       <div>

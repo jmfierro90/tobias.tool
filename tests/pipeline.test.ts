@@ -45,7 +45,7 @@ describe('creative pacing', () =>
   it('prioritizes a few meaningful interactions and never accelerates completed animations', () => {
     const director = readFileSync('packages/ai-engine/src/index.ts', 'utf8');
     const render = readFileSync('packages/render-engine/src/index.ts', 'utf8');
-    expect(director).toContain('use at most three scenes');
+    expect(director).toContain('Prefer at most three scenes');
     expect(director).toContain('never place two clicks back-to-back');
     expect(director).toContain('meaningful in-page interactions');
     expect(render).not.toContain('*(PTS-STARTPTS)');
@@ -59,6 +59,15 @@ describe('storyboard timing feedback', () =>
     expect(studio).toContain('<TimingSummary storyboard={draft} />');
     expect(studio).toContain('function updateSceneDuration');
     expect(readFileSync('apps/api/src/index.ts', 'utf8')).toContain('minimumSceneDurationMs');
+  }));
+describe('automatic duration planning', () =>
+  it('calculates runtime after analysis instead of asking for it in the initial form', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    expect(studio).not.toContain('[duration, setDuration]');
+    expect(studio).not.toContain('targetDurationSeconds: duration');
+    expect(studio).toContain('Propuesta inicial');
+    expect(api).toContain('targetDurationSeconds: z.number().int().min(5).max(120).optional()');
   }));
 describe('portable CLI initialization', () =>
   it('exposes a global executable and repository guide commands', () => {

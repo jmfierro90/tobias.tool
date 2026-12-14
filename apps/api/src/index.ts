@@ -21,7 +21,10 @@ import {
   testCredential,
 } from '../../../packages/providers/src/index.js';
 import { runPipeline, type ProgressEvent } from '../../../packages/core/src/index.js';
-import { minimumSceneDurationMs } from '../../../packages/ai-engine/src/index.js';
+import {
+  formatStoryboardIssues,
+  minimumSceneDurationMs,
+} from '../../../packages/ai-engine/src/index.js';
 import {
   chatGPTStatus,
   completeChatGPTSignIn,
@@ -70,7 +73,7 @@ type RunRequest = {
   repositoryUrl?: string | undefined;
   provider: 'mock' | 'chatgpt' | 'openrouter' | 'openai' | 'anthropic' | 'google';
   model: string;
-  targetDurationSeconds: number;
+  targetDurationSeconds?: number | undefined;
 };
 type RunJob = {
   id: string;
@@ -441,7 +444,7 @@ const RunInput = z
       z.enum(['openrouter', 'openai', 'anthropic', 'google']),
     ]),
     model: z.string().min(1).max(200),
-    targetDurationSeconds: z.number().int().min(5).max(120),
+    targetDurationSeconds: z.number().int().min(5).max(120).optional(),
   })
   .refine((input) => Boolean(input.repo) !== Boolean(input.repositoryUrl), {
     message: 'Elegí una carpeta local o un repositorio remoto',
@@ -477,7 +480,6 @@ app.post('/api/runs', async (request, reply) => {
       repositoryUrl: 'Repositorio remoto',
       provider: 'Director',
       model: 'Modelo',
-      targetDurationSeconds: 'Duración',
     };
     const invalidFields = new Set(
       parsed.error.issues.map((issue) => String(issue.path[0] ?? 'repository')),
@@ -488,7 +490,6 @@ app.post('/api/runs', async (request, reply) => {
       repositoryUrl: 'Elegí un repositorio o ingresá una URL Git HTTPS válida.',
       provider: 'Elegí una conexión disponible.',
       model: 'Elegí uno de los modelos disponibles.',
-      targetDurationSeconds: 'Indicá una duración entre 5 y 120 segundos.',
       repository: 'Elegí una sola fuente: carpeta local o repositorio remoto.',
     };
     const details = [...invalidFields].map(
@@ -767,9 +768,7 @@ app.post('/api/runs/:id/approve', async (request, reply) => {
     (request.body as { storyboard?: unknown } | undefined)?.storyboard,
   );
   if (!storyboard.success)
-    return reply
-      .code(400)
-      .send({ error: storyboard.error.issues[0]?.message ?? 'Storyboard inválido' });
+    return reply.code(400).send({ error: formatStoryboardIssues(storyboard.error.issues) });
   const shortScene = storyboard.data.scenes.find(
     (scene) => scene.durationMs < minimumSceneDurationMs(scene),
   );

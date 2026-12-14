@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ScenePlan, Storyboard } from '../packages/contracts/src/index.js';
-import { planStoryboardTiming, strictChatGPTSchema } from '../packages/ai-engine/src/index.js';
+import {
+  parseDirectedStoryboard,
+  planStoryboardTiming,
+  strictChatGPTSchema,
+} from '../packages/ai-engine/src/index.js';
 describe('scene contracts', () => {
   it('rejects arbitrary action types', () =>
     expect(() =>
@@ -85,6 +89,29 @@ describe('scene contracts', () => {
   });
 });
 describe('storyboard timing planner', () => {
+  it('repairs an oversized model scene instead of exposing a Zod error', () => {
+    const storyboard = parseDirectedStoryboard({
+      creativeConcept: 'x',
+      objective: 'x',
+      targetAudience: 'x',
+      targetDurationSeconds: 35,
+      scenes: [
+        {
+          id: 'flow',
+          title: 'Flow',
+          description: 'x',
+          startUrl: '/',
+          rationale: 'x',
+          visualImpact: 8,
+          durationMs: 45_000,
+          expectedOutcome: 'x',
+          actions: [{ type: 'hold', durationMs: 8_000 }],
+        },
+      ],
+    });
+    expect(storyboard.scenes[0]).toMatchObject({ durationMs: 30_000 });
+    expect(storyboard.scenes[0]?.actions[0]).toEqual({ type: 'hold', durationMs: 3_000 });
+  });
   it('enforces the guide result time and exposes an honest timing summary', () => {
     const source = Storyboard.parse({
       creativeConcept: 'x',

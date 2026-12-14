@@ -25,7 +25,7 @@ export type GenerateOptions = {
   output: string;
   provider: string;
   model: string;
-  targetDurationSeconds: number;
+  targetDurationSeconds?: number | undefined;
   autoApprove: boolean;
   revisionPrompt?: string;
   previousStoryboard?: unknown;
@@ -68,7 +68,9 @@ export async function runPipeline(
       application,
       provider: options.provider,
       model: options.model,
-      targetDurationSeconds: options.targetDurationSeconds,
+      ...(options.targetDurationSeconds !== undefined
+        ? { targetDurationSeconds: options.targetDurationSeconds }
+        : {}),
       ...(showcaseGuide ? { showcaseGuide } : {}),
       ...(options.revisionPrompt ? { revisionPrompt: options.revisionPrompt } : {}),
       ...(options.previousStoryboard !== undefined

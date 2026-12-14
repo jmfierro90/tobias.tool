@@ -26,19 +26,31 @@ export async function analyzeRepository(input: string): Promise<ProductProfile> 
   const root = await assertSafeRoot(input);
   const files: string[] = [];
   async function walk(directory: string): Promise<void> {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
       if (excluded.has(entry.name) || sensitive.test(entry.name) || entry.isSymbolicLink())
         continue;
       const absolute = path.join(directory, entry.name);
       const resolved = path.resolve(absolute);
       if (!resolved.startsWith(root + path.sep) && resolved !== root) continue;
-      if (entry.isDirectory() && files.length < 500) await walk(absolute);
-      else if (entry.isFile() && useful.test(entry.name) && files.length < 500)
-        files.push(absolute);
+      if (entry.isFile() && useful.test(entry.name) && files.length < 500) files.push(absolute);
+    }
+    for (const entry of entries) {
+      if (
+        files.length >= 500 ||
+        excluded.has(entry.name) ||
+        sensitive.test(entry.name) ||
+        entry.isSymbolicLink() ||
+        !entry.isDirectory()
+      )
+        continue;
+      const absolute = path.join(directory, entry.name);
+      const resolved = path.resolve(absolute);
+      if (resolved.startsWith(root + path.sep)) await walk(absolute);
     }
   }
   await walk(root);
-  const prioritized = files.sort((a, b) => rank(a) - rank(b)).slice(0, 80);
+  const prioritized = files.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, 80);
   const documents = await Promise.all(
     prioritized.map(async (file) => ({
       file: path.relative(root, file).replaceAll('\\', '/'),
@@ -98,6 +110,13 @@ export async function analyzeRepository(input: string): Promise<ProductProfile> 
         .map((d) => d.file),
       confidence: 0.65,
     }));
+  const evidenceDocuments = [manifest, readme, ...documents]
+    .filter((document): document is NonNullable<typeof document> => Boolean(document))
+    .filter(
+      (document, index, collection) =>
+        collection.findIndex((candidate) => candidate.file === document.file) === index,
+    )
+    .slice(0, 16);
   return {
     productName: packageData.name ?? path.basename(root),
     description:
@@ -112,7 +131,7 @@ export async function analyzeRepository(input: string): Promise<ProductProfile> 
     implementedFeatures,
     limitations: ['Static repository evidence must be verified in the running application.'],
     analyzedFiles: documents.length,
-    sourceEvidence: documents.slice(0, 16).map((document) => ({
+    sourceEvidence: evidenceDocuments.map((document) => ({
       file: document.file,
       excerpt: document.text.slice(0, 3000),
     })),
@@ -121,8 +140,8 @@ export async function analyzeRepository(input: string): Promise<ProductProfile> 
 
 function rank(file: string): number {
   const normalized = file.replaceAll('\\', '/').toLowerCase();
-  if (normalized.endsWith('/readme.md')) return 0;
-  if (normalized.endsWith('/package.json')) return 1;
+  if (normalized === 'readme.md' || normalized.endsWith('/readme.md')) return 0;
+  if (normalized === 'package.json' || normalized.endsWith('/package.json')) return 1;
   if (normalized.includes('/docs/')) return 2;
   if (/route|page|component|test/.test(normalized)) return 3;
   return 4;
