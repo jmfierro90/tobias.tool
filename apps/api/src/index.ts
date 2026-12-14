@@ -7,6 +7,9 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { z } from 'zod';
 import {
+  ApplicationMap,
+  ProductProfile,
+  ShowcaseGuide,
   Storyboard,
   type Storyboard as StoryboardData,
 } from '../../../packages/contracts/src/index.js';
@@ -26,6 +29,7 @@ import {
   type ProgressEvent,
 } from '../../../packages/core/src/index.js';
 import {
+  directShowcase,
   formatStoryboardIssues,
   minimumSceneDurationMs,
 } from '../../../packages/ai-engine/src/index.js';
@@ -46,7 +50,7 @@ import {
 } from '../../../packages/github-auth/src/index.js';
 
 // OAuth codes and API keys must never appear in local request logs.
-const app = Fastify({ logger: false, bodyLimit: 32_000 });
+const app = Fastify({ logger: false, bodyLimit: 128_000 });
 const port = z.coerce
   .number()
   .int()
@@ -804,6 +808,70 @@ app.get('/api/runs/:id', async (request, reply) => {
     storyboard,
     manifest,
   };
+});
+app.post('/api/runs/:id/redraft', async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const job = jobs.get(id);
+  if (!job) return reply.code(404).send({ error: 'Ejecución no encontrada' });
+  if (!job.approval)
+    return reply.code(409).send({ error: 'La propuesta ya no está disponible para editar' });
+  const body = z
+    .object({
+      storyboard: Storyboard,
+      instruction: z.string().trim().min(3).max(3000),
+    })
+    .safeParse(request.body);
+  if (!body.success)
+    return reply.code(400).send({
+      error: body.error.issues.some((issue) => issue.path[0] === 'instruction')
+        ? 'Describí qué querés cambiar en la propuesta.'
+        : formatStoryboardIssues(
+            body.error.issues.filter((issue) => issue.path[0] === 'storyboard'),
+          ),
+    });
+  const previousMessage = job.message;
+  job.message = 'Regenerando la propuesta con tu dirección…';
+  job.updatedAt = new Date().toISOString();
+  await persistJob(job);
+  try {
+    const [profile, application, guide] = await Promise.all([
+      readFile(path.join(job.output, 'analysis/product-profile.json'), 'utf8').then((value) =>
+        ProductProfile.parse(JSON.parse(value)),
+      ),
+      readFile(path.join(job.output, 'analysis/application-map.json'), 'utf8').then((value) =>
+        ApplicationMap.parse(JSON.parse(value)),
+      ),
+      readFile(path.join(job.output, 'analysis/showcase-guide.json'), 'utf8')
+        .then((value) => ShowcaseGuide.parse(JSON.parse(value)))
+        .catch(() => null),
+    ]);
+    const storyboard = await directShowcase({
+      profile,
+      application,
+      provider: job.input.provider,
+      model: job.input.model,
+      ...(guide ? { showcaseGuide: guide } : {}),
+      previousStoryboard: body.data.storyboard,
+      revisionPrompt: `Edit the existing executable storyboard according to this user direction: ${body.data.instruction}. Preserve every scene and action that the user did not ask to change. Rebuild any affected actions only from observed route-specific elements and the bounded action contract.`,
+    });
+    await writeFile(
+      path.join(job.output, 'direction/storyboard.json'),
+      `${JSON.stringify(storyboard, null, 2)}\n`,
+      'utf8',
+    );
+    job.message = 'Propuesta actualizada. Revisá los cambios antes de aprobar.';
+    job.updatedAt = new Date().toISOString();
+    await persistJob(job);
+    return { storyboard };
+  } catch (error) {
+    job.message = previousMessage;
+    job.updatedAt = new Date().toISOString();
+    await persistJob(job);
+    return reply.code(400).send({
+      error:
+        error instanceof Error ? error.message : 'No se pudo regenerar la propuesta con ese cambio',
+    });
+  }
 });
 app.post('/api/runs/:id/approve', async (request, reply) => {
   const { id } = request.params as { id: string };

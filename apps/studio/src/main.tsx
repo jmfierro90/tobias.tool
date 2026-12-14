@@ -65,6 +65,10 @@ type Scene = {
   id: string;
   title: string;
   description: string;
+  startUrl: string;
+  rationale: string;
+  visualImpact: number;
+  expectedOutcome: string;
   durationMs: number;
   actions: Array<{ type: string; durationMs?: number; timeoutMs?: number }>;
 };
@@ -1264,6 +1268,7 @@ function CreateForm({
 function RunView({ id, again }: { id: string; again: () => void }) {
   const [clock, setClock] = useState(Date.now());
   const [draft, setDraft] = useState<Storyboard | null>(null);
+  const [newScenePrompt, setNewScenePrompt] = useState('');
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -1288,6 +1293,19 @@ function RunView({ id, again }: { id: string; again: () => void }) {
             : {}),
         }),
       onSuccess: () => client.invalidateQueries({ queryKey: ['run', id] }),
+    }),
+    redraft = useMutation({
+      mutationFn: (instruction: string) =>
+        json<{ storyboard: Storyboard }>(`/api/runs/${id}/redraft`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ storyboard: draft, instruction }),
+        }),
+      onSuccess: ({ storyboard }) => {
+        setDraft(storyboard);
+        setNewScenePrompt('');
+        void client.invalidateQueries({ queryKey: ['run', id] });
+      },
     });
   useEffect(() => {
     if (run?.stage === 'AWAITING_APPROVAL' && run.storyboard)
@@ -1436,31 +1454,70 @@ function RunView({ id, again }: { id: string; again: () => void }) {
               {draft.scenes.map((s, i) => (
                 <article key={s.id}>
                   <b>{String(i + 1).padStart(2, '0')}</b>
-                  <div className="scene-fields">
-                    <input
-                      aria-label={`Título de escena ${i + 1}`}
-                      value={s.title}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          scenes: draft.scenes.map((scene, index) =>
-                            index === i ? { ...scene, title: event.target.value } : scene,
-                          ),
-                        })
-                      }
-                    />
-                    <textarea
-                      aria-label={`Descripción de escena ${i + 1}`}
-                      value={s.description}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          scenes: draft.scenes.map((scene, index) =>
-                            index === i ? { ...scene, description: event.target.value } : scene,
-                          ),
-                        })
-                      }
-                    />
+                  <div className="scene-editor">
+                    <div className="scene-fields">
+                      <input
+                        aria-label={`Título de escena ${i + 1}`}
+                        value={s.title}
+                        onChange={(event) =>
+                          setDraft(updateScene(draft, i, { title: event.target.value }))
+                        }
+                      />
+                      <textarea
+                        aria-label={`Descripción de escena ${i + 1}`}
+                        value={s.description}
+                        onChange={(event) =>
+                          setDraft(updateScene(draft, i, { description: event.target.value }))
+                        }
+                      />
+                      <textarea
+                        aria-label={`Intención de escena ${i + 1}`}
+                        value={s.rationale}
+                        onChange={(event) =>
+                          setDraft(updateScene(draft, i, { rationale: event.target.value }))
+                        }
+                        placeholder="Intención narrativa de la escena"
+                      />
+                      <textarea
+                        aria-label={`Resultado esperado de escena ${i + 1}`}
+                        value={s.expectedOutcome}
+                        onChange={(event) =>
+                          setDraft(updateScene(draft, i, { expectedOutcome: event.target.value }))
+                        }
+                        placeholder="Qué debería quedar visible al terminar"
+                      />
+                    </div>
+                    <div className="scene-action-summary">
+                      <span>{s.startUrl}</span>
+                      <small>{s.actions.map(actionLabel).join(' → ')}</small>
+                    </div>
+                    <div className="scene-edit-actions">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={redraft.isPending}
+                        onClick={() =>
+                          redraft.mutate(
+                            `Regenerate only scene “${s.id}”. Its title is “${s.title}”, its intended narrative is “${s.rationale}”, its description is “${s.description}”, and its expected visible result is “${s.expectedOutcome}”. Preserve all other scenes exactly.`,
+                          )
+                        }
+                      >
+                        {redraft.isPending ? (
+                          <LoaderCircle className="spin" size={16} />
+                        ) : (
+                          <Sparkles size={16} />
+                        )}
+                        Actualizar acciones
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary scene-delete"
+                        disabled={draft.scenes.length === 1 || redraft.isPending}
+                        onClick={() => setDraft(removeScene(draft, i))}
+                      >
+                        <Trash2 size={16} /> Eliminar
+                      </button>
+                    </div>
                   </div>
                   <label className="scene-duration">
                     Segundos
@@ -1477,17 +1534,49 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                 </article>
               ))}
             </div>
+            <div className="scene-add">
+              <div>
+                <b>Agregar una escena</b>
+                <small>
+                  Describí qué parte de la guía o del producto querés incorporar. tobIAs generará
+                  únicamente acciones verificables.
+                </small>
+              </div>
+              <textarea
+                value={newScenePrompt}
+                onChange={(event) => setNewScenePrompt(event.target.value)}
+                placeholder="Ejemplo: agregá una escena que muestre la apertura del cajón y deje visibles los proyectos actuales."
+              />
+              <button
+                type="button"
+                className="primary"
+                disabled={redraft.isPending || newScenePrompt.trim().length < 3}
+                onClick={() =>
+                  redraft.mutate(
+                    `Add one new executable scene following this direction: ${newScenePrompt}. Preserve every existing scene exactly.`,
+                  )
+                }
+              >
+                {redraft.isPending ? (
+                  <LoaderCircle className="spin" size={16} />
+                ) : (
+                  <Clapperboard size={16} />
+                )}
+                Generar escena
+              </button>
+            </div>
+            <ErrorNotice error={redraft.error} context="actualizar la propuesta" />
             <div className="approval">
               <button
                 className="secondary"
-                disabled={action.isPending}
+                disabled={action.isPending || redraft.isPending}
                 onClick={() => action.mutate('cancel')}
               >
                 Cancelar
               </button>
               <button
                 className="primary"
-                disabled={action.isPending}
+                disabled={action.isPending || redraft.isPending}
                 onClick={() => action.mutate('approve')}
               >
                 {action.isPending ? (
@@ -1565,10 +1654,35 @@ function TimingSummary({ storyboard }: { storyboard: Storyboard }) {
     </div>
   );
 }
+function updateScene(storyboard: Storyboard, sceneIndex: number, patch: Partial<Scene>) {
+  return {
+    ...storyboard,
+    scenes: storyboard.scenes.map((scene, index) =>
+      index === sceneIndex ? { ...scene, ...patch } : scene,
+    ),
+  };
+}
+function removeScene(storyboard: Storyboard, sceneIndex: number) {
+  return updateStoryboardScenes(
+    storyboard,
+    storyboard.scenes.filter((_, index) => index !== sceneIndex),
+  );
+}
+function actionLabel(action: Scene['actions'][number]) {
+  if (action.type === 'click') return 'Click';
+  if (action.type === 'hover') return 'Hover';
+  if (action.type === 'fill') return 'Completar';
+  if (action.type === 'waitForVisible') return 'Esperar elemento';
+  if (action.type === 'hold') return `Mostrar ${((action.durationMs ?? 0) / 1000).toFixed(1)} s`;
+  return action.type;
+}
 function updateSceneDuration(storyboard: Storyboard, sceneIndex: number, seconds: number) {
   const scenes = storyboard.scenes.map((scene, index) =>
     index === sceneIndex ? { ...scene, durationMs: seconds * 1000 } : scene,
   );
+  return updateStoryboardScenes(storyboard, scenes);
+}
+function updateStoryboardScenes(storyboard: Storyboard, scenes: Scene[]) {
   const plannedDurationSeconds =
     scenes.reduce((total, scene) => total + scene.durationMs, 0) / 1000;
   const requestedDurationSeconds =
@@ -1580,7 +1694,10 @@ function updateSceneDuration(storyboard: Storyboard, sceneIndex: number, seconds
     timing: {
       requestedDurationSeconds,
       plannedDurationSeconds,
-      minimumDurationSeconds: storyboard.timing?.minimumDurationSeconds ?? plannedDurationSeconds,
+      minimumDurationSeconds: Math.min(
+        storyboard.timing?.minimumDurationSeconds ?? plannedDurationSeconds,
+        plannedDurationSeconds,
+      ),
       adjusted: plannedDurationSeconds !== requestedDurationSeconds,
       warnings:
         plannedDurationSeconds !== requestedDurationSeconds

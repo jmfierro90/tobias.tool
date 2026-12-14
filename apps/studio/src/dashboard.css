@@ -280,12 +280,88 @@ body:has(.backdrop) {
   gap: 7px;
 }
 
+.scene-editor {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
 .scene-fields input {
   font-weight: 650;
 }
 
 .scene-fields textarea {
   min-height: 62px;
+}
+
+.scene-action-summary {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #273142;
+  border-radius: 9px;
+  background: #0a0e14;
+}
+
+.scene-action-summary span {
+  color: #8596b4;
+  font-size: 11px;
+}
+
+.scene-action-summary small {
+  color: #aeb8ca;
+  line-height: 1.45;
+}
+
+.scene-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.scene-edit-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.scene-delete {
+  color: #e78b94;
+  border-color: #5f343b;
+}
+
+.scene-add {
+  margin-top: 18px;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(260px, 1.5fr) auto;
+  align-items: end;
+  gap: 12px;
+  border: 1px dashed #3a465a;
+  border-radius: 12px;
+  background: #0b0f15;
+}
+
+.scene-add b,
+.scene-add small {
+  display: block;
+}
+
+.scene-add small {
+  margin-top: 5px;
+  color: #7f899b;
+  line-height: 1.45;
+}
+
+.scene-add textarea {
+  min-height: 78px;
+  color: #edf0f7;
+  background: #080a0e;
+  border: 1px solid #343b49;
+  border-radius: 9px;
+  padding: 11px 12px;
+  resize: vertical;
 }
 
 .scene-duration {
@@ -308,6 +384,9 @@ body:has(.backdrop) {
   }
   .scene-duration {
     grid-column: 2;
+  }
+  .scene-add {
+    grid-template-columns: 1fr;
   }
 }
 

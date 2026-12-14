@@ -166,7 +166,7 @@
 .scenes article {
   display: grid;
   grid-template-columns: 42px 1fr auto;
-  align-items: center;
+  align-items: start;
   gap: 15px;
   padding: 18px 0;
   border-top: 1px solid #252b35;

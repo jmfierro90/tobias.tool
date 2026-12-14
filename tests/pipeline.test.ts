@@ -105,6 +105,21 @@ describe('guide-directed application exploration', () =>
     expect(explorer).toContain('return elements.map((element) => ({ route, ...element }))');
     expect(contracts).toContain('inspectedRoutes: z.array');
   }));
+describe('editable storyboard direction', () =>
+  it('regenerates bounded actions and supports adding or removing scenes before approval', () => {
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const core = readFileSync('packages/core/src/index.ts', 'utf8');
+    expect(api).toContain("app.post('/api/runs/:id/redraft'");
+    expect(api).toContain('previousStoryboard: body.data.storyboard');
+    expect(api).toContain(
+      'Rebuild any affected actions only from observed route-specific elements',
+    );
+    expect(studio).toContain('Actualizar acciones');
+    expect(studio).toContain('Agregar una escena');
+    expect(studio).toContain('removeScene(draft, i)');
+    expect(core).toContain("'analysis/showcase-guide.json'");
+  }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {
     const icon = 'build/tobias.ico';

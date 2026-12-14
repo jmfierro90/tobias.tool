@@ -63,6 +63,8 @@ export async function runPipeline(
     await emit('VALIDATING_INPUT', 'Validating authorized inputs');
     const repo = await assertSafeRoot(options.repo);
     const showcaseGuide = await readShowcaseGuide(repo);
+    if (showcaseGuide)
+      await writeJson(path.join(output, 'analysis/showcase-guide.json'), showcaseGuide);
     const app = new URL(options.url);
     if (!['http:', 'https:'].includes(app.protocol))
       throw new Error('Application URL must use HTTP(S)');
