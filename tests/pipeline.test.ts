@@ -120,6 +120,13 @@ describe('home onboarding sequence', () =>
     expect(styles).toContain('align-items: start');
     expect(styles).toContain('.home-step-label + .connection-check');
   }));
+describe('studio startup route', () =>
+  it('starts on Home without discarding a resumable composition', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain("runFromUrl ? 'run' : 'providers'");
+    expect(studio).toContain("savedRun = runFromUrl || localStorage.getItem('tobias-active-run')");
+    expect(studio).not.toContain("setRunId(backendRun.id);\n      setView('run');");
+  }));
 describe('connection brand marks', () =>
   it('uses the corresponding OpenAI and GitHub logos in their cards', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

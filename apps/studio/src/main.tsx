@@ -188,10 +188,8 @@ function App() {
       refetchOnWindowFocus: 'always',
       refetchInterval: 2000,
     }),
-    savedRun =
-      new URLSearchParams(location.search).get('run') ??
-      localStorage.getItem('tobias-active-run') ??
-      '';
+    runFromUrl = new URLSearchParams(location.search).get('run') ?? '',
+    savedRun = runFromUrl || localStorage.getItem('tobias-active-run') || '';
   const { data: backendRun } = useQuery<{ id: string | null; stage: string }>({
     queryKey: ['current-run'],
     queryFn: () => json('/api/runs/current'),
@@ -199,7 +197,7 @@ function App() {
     retry: false,
   });
   const [view, setView] = useState<'providers' | 'create' | 'run' | 'library'>(
-      savedRun ? 'run' : 'providers',
+      runFromUrl ? 'run' : 'providers',
     ),
     [selected, setSelected] = useState<Provider | null>(null),
     [settings, setSettings] = useState(false),
@@ -235,7 +233,6 @@ function App() {
     ) {
       localStorage.setItem('tobias-active-run', backendRun.id);
       setRunId(backendRun.id);
-      setView('run');
     }
   }, [backendRun, runId]);
   const connected = providers.filter((p) => p.connected),
