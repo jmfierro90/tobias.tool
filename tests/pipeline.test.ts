@@ -108,6 +108,8 @@ describe('application branding', () =>
     expect(pkg.build.nsis.installerIcon).toBe(icon);
     expect(pkg.build.nsis.uninstallerIcon).toBe(icon);
     expect(brandStyles).toContain('position: sticky');
+    expect(brandStyles).toContain('header::before');
+    expect(brandStyles).toContain('width: 100vw');
     expect(brandStyles).toContain('backdrop-filter: blur(16px)');
   }));
 describe('completed run presentation', () =>
