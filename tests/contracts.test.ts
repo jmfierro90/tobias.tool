@@ -157,6 +157,55 @@ describe('storyboard timing planner', () => {
     });
     expect(planned.scenes.reduce((total, scene) => total + scene.durationMs, 0)).toBe(10_000);
   });
+  it('extends automatic duration instead of deleting guide-backed scenes', () => {
+    const scene = (id: string, route: string) => ({
+      id,
+      title: id,
+      description: 'x',
+      startUrl: route,
+      rationale: 'x',
+      visualImpact: 8,
+      durationMs: 20_000,
+      expectedOutcome: 'x',
+      actions: [{ type: 'hold' as const, durationMs: 3000 }],
+    });
+    const planned = planStoryboardTiming(
+      Storyboard.parse({
+        creativeConcept: 'x',
+        objective: 'x',
+        targetAudience: 'x',
+        targetDurationSeconds: 30,
+        scenes: [scene('intro', '/'), scene('projects', '/projects'), scene('return', '/')],
+      }),
+      30,
+      {
+        version: 1,
+        objective: 'x',
+        highlights: [
+          {
+            id: 'intro',
+            title: 'Intro',
+            route: '/',
+            priority: 10,
+            show: ['intro'],
+            minimumVisibleMs: 6500,
+          },
+          {
+            id: 'projects',
+            title: 'Projects',
+            route: '/projects',
+            priority: 10,
+            show: ['projects'],
+            minimumVisibleMs: 7000,
+          },
+        ],
+        avoid: [],
+      },
+    );
+    expect(planned.scenes).toHaveLength(3);
+    expect(planned.targetDurationSeconds).toBeGreaterThan(30);
+    expect(planned.timing?.warnings.join(' ')).not.toContain('Se quitó');
+  });
 });
 describe('ChatGPT storyboard schema', () =>
   it('uses the strict schema subset accepted by plan sharing', () => {

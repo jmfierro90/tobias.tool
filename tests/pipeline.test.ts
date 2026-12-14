@@ -46,7 +46,7 @@ describe('creative pacing', () =>
     const director = readFileSync('packages/ai-engine/src/index.ts', 'utf8');
     const render = readFileSync('packages/render-engine/src/index.ts', 'utf8');
     expect(director).toContain('Prefer at most three scenes');
-    expect(director).toContain('never place two clicks back-to-back');
+    expect(director).toContain('Never place two clicks back-to-back');
     expect(director).toContain('meaningful in-page interactions');
     expect(render).not.toContain('*(PTS-STARTPTS)');
   }));
@@ -67,6 +67,7 @@ describe('automatic duration planning', () =>
     expect(studio).not.toContain('[duration, setDuration]');
     expect(studio).not.toContain('targetDurationSeconds: duration');
     expect(studio).toContain('Propuesta inicial');
+    expect(studio).toContain("'highlight' : 'highlights'");
     expect(api).toContain('targetDurationSeconds: z.number().int().min(5).max(120).optional()');
   }));
 describe('portable CLI initialization', () =>

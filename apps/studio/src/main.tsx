@@ -1402,7 +1402,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                   </b>
                   <small>
                     {run.guideReference.found
-                      ? `${run.guideReference.path} aportó ${run.guideReference.highlightCount} ${run.guideReference.highlightCount === 1 ? 'indicación' : 'indicaciones'} a esta propuesta${run.repositoryReference ? ` desde ${run.repositoryReference.label}${repositoryRevision(run.repositoryReference)}` : ''}.`
+                      ? `${run.guideReference.path} aportó ${run.guideReference.highlightCount} ${run.guideReference.highlightCount === 1 ? 'highlight' : 'highlights'} a esta propuesta de ${draft.scenes.length} ${draft.scenes.length === 1 ? 'escena' : 'escenas'}${run.repositoryReference ? ` desde ${run.repositoryReference.label}${repositoryRevision(run.repositoryReference)}` : ''}.`
                       : `No existe ${run.guideReference.path}${run.repositoryReference ? ` en ${run.repositoryReference.label}${repositoryRevision(run.repositoryReference)}` : ''}; esta propuesta se creó a partir del análisis automático del código y la aplicación.`}
                   </small>
                 </div>
