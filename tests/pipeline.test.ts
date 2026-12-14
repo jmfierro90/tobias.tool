@@ -85,10 +85,14 @@ describe('showcase guide proposal feedback', () =>
   it('states whether the repository direction file was used', () => {
     const core = readFileSync('packages/core/src/index.ts', 'utf8');
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    const api = readFileSync('apps/api/src/index.ts', 'utf8');
     expect(core).toContain("path: '.tobias/showcase.json'");
     expect(core).toContain('found: Boolean(showcaseGuide)');
     expect(studio).toContain('Dirección del repositorio encontrada y utilizada');
     expect(studio).toContain('No se encontró una dirección en el repositorio');
+    expect(studio).toContain('repositoryRevision(run.repositoryReference)');
+    expect(api).toContain('job.repositoryReference = await describeRepository(repo, parsed.data)');
+    expect(api).toContain("'rev-parse', '--short=8', 'HEAD'");
   }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {

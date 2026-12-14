@@ -79,6 +79,12 @@ type RunRequest = {
   model: string;
   targetDurationSeconds?: number | undefined;
 };
+type RepositoryReference = {
+  label: string;
+  source: 'local' | 'remote';
+  branch?: string;
+  commit?: string;
+};
 type RunJob = {
   id: string;
   stage: string;
@@ -94,6 +100,7 @@ type RunJob = {
   parentId?: string;
   revisionPrompt?: string;
   guideReference?: GuideReference;
+  repositoryReference?: RepositoryReference;
 };
 const jobs = new Map<string, RunJob>();
 
@@ -288,6 +295,27 @@ async function prepareRepository(
   return cloneRepository(input.repositoryUrl, await githubToken());
 }
 
+async function describeRepository(
+  repository: string,
+  input: RunRequest,
+): Promise<RepositoryReference> {
+  const reference: RepositoryReference = {
+    label: input.repositoryUrl
+      ? new URL(input.repositoryUrl).pathname.replace(/^\//, '').replace(/\.git$/, '')
+      : repository,
+    source: input.repositoryUrl ? 'remote' : 'local',
+  };
+  try {
+    const [branch, commit] = await Promise.all([
+      runCommand('git', ['-C', repository, 'rev-parse', '--abbrev-ref', 'HEAD']),
+      runCommand('git', ['-C', repository, 'rev-parse', '--short=8', 'HEAD']),
+    ]);
+    return { ...reference, branch, commit };
+  } catch {
+    return reference;
+  }
+}
+
 app.post('/api/repositories/clone', async (request, reply) => {
   const parsed = z.object({ url: GitRepository }).safeParse(request.body);
   if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message });
@@ -470,6 +498,7 @@ async function persistJob(job: RunJob) {
         parentId: job.parentId,
         revisionPrompt: job.revisionPrompt,
         guideReference: job.guideReference,
+        repositoryReference: job.repositoryReference,
         error: job.error,
       },
       null,
@@ -543,6 +572,8 @@ app.post('/api/runs', async (request, reply) => {
   };
   void (async () => {
     const repo = await prepareRepository(parsed.data, updateProgress);
+    job.repositoryReference = await describeRepository(repo, parsed.data);
+    await persistJob(job);
     return runPipeline(
       {
         ...parsed.data,
@@ -610,6 +641,7 @@ async function archivedJob(id: string): Promise<RunJob | null> {
       parentId?: string;
       revisionPrompt?: string;
       guideReference?: GuideReference;
+      repositoryReference?: RepositoryReference;
       error?: string;
     };
     return {
@@ -623,6 +655,7 @@ async function archivedJob(id: string): Promise<RunJob | null> {
       ...(saved.parentId ? { parentId: saved.parentId } : {}),
       ...(saved.revisionPrompt ? { revisionPrompt: saved.revisionPrompt } : {}),
       ...(saved.guideReference ? { guideReference: saved.guideReference } : {}),
+      ...(saved.repositoryReference ? { repositoryReference: saved.repositoryReference } : {}),
       ...(saved.error ? { error: saved.error } : {}),
       events: [
         {
@@ -690,6 +723,8 @@ app.post('/api/compositions/:id/revise', async (request, reply) => {
     };
     void (async () => {
       const repo = await prepareRepository(source.input, updateProgress);
+      job.repositoryReference = await describeRepository(repo, source.input);
+      await persistJob(job);
       return runPipeline(
         {
           ...source.input,
@@ -765,6 +800,7 @@ app.get('/api/runs/:id', async (request, reply) => {
     events: job.events,
     error: job.error,
     guideReference: job.guideReference,
+    repositoryReference: job.repositoryReference,
     storyboard,
     manifest,
   };

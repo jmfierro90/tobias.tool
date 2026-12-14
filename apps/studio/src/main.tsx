@@ -94,6 +94,12 @@ type Run = {
     found: boolean;
     highlightCount: number;
   };
+  repositoryReference?: {
+    label: string;
+    source: 'local' | 'remote';
+    branch?: string;
+    commit?: string;
+  };
   storyboard?: Storyboard;
   manifest?: { assets: Array<{ title: string; description: string }> };
   events: Array<{ stage: string; message: string; timestamp: string }>;
@@ -1171,7 +1177,7 @@ function CreateForm({
               {selectedGithub && (
                 <div className="github-repo-detail">
                   <span>
-                    <b>{selectedGithub.name}</b>
+                    <b>{selectedGithub.nameWithOwner}</b>
                     <small>{selectedGithub.description || 'Sin descripción'}</small>
                   </span>
                   <em>{selectedGithub.isPrivate ? 'Privado' : 'Público'}</em>
@@ -1386,8 +1392,8 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                   </b>
                   <small>
                     {run.guideReference.found
-                      ? `${run.guideReference.path} aportó ${run.guideReference.highlightCount} ${run.guideReference.highlightCount === 1 ? 'indicación' : 'indicaciones'} a esta propuesta.`
-                      : `No existe ${run.guideReference.path}; esta propuesta se creó a partir del análisis automático del código y la aplicación.`}
+                      ? `${run.guideReference.path} aportó ${run.guideReference.highlightCount} ${run.guideReference.highlightCount === 1 ? 'indicación' : 'indicaciones'} a esta propuesta${run.repositoryReference ? ` desde ${run.repositoryReference.label}${repositoryRevision(run.repositoryReference)}` : ''}.`
+                      : `No existe ${run.guideReference.path}${run.repositoryReference ? ` en ${run.repositoryReference.label}${repositoryRevision(run.repositoryReference)}` : ''}; esta propuesta se creó a partir del análisis automático del código y la aplicación.`}
                   </small>
                 </div>
               </div>
@@ -1508,6 +1514,10 @@ function RunView({ id, again }: { id: string; again: () => void }) {
       </Presence>
     </section>
   );
+}
+function repositoryRevision(reference: NonNullable<Run['repositoryReference']>) {
+  if (!reference.branch && !reference.commit) return '';
+  return ` (${[reference.branch, reference.commit].filter(Boolean).join(' · ')})`;
 }
 function TimingSummary({ storyboard }: { storyboard: Storyboard }) {
   const sceneSeconds =
