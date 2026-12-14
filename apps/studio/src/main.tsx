@@ -1219,23 +1219,23 @@ function CreateForm({
               ))}
             </select>
           </label>
+          <button
+            className="primary launch"
+            disabled={
+              create.isPending ||
+              !url ||
+              !repositoryReady ||
+              !model ||
+              (provider !== 'mock' && !modelQuery.data?.length)
+            }
+            onClick={() => create.mutate()}
+          >
+            {create.isPending ? <LoaderCircle className="spin" /> : <Clapperboard />} Crear
+            storyboard
+          </button>
         </div>
         <ErrorNotice error={modelQuery.error} context="cargar los modelos disponibles" />
         <ErrorNotice error={create.error} context="iniciar la composición" />
-        <button
-          className="primary launch"
-          disabled={
-            create.isPending ||
-            !url ||
-            !repositoryReady ||
-            !model ||
-            (provider !== 'mock' && !modelQuery.data?.length)
-          }
-          onClick={() => create.mutate()}
-        >
-          {create.isPending ? <LoaderCircle className="spin" /> : <Clapperboard />} Analizar y crear
-          storyboard
-        </button>
       </div>
     </section>
   );
