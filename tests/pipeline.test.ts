@@ -116,7 +116,8 @@ describe('editable storyboard direction', () =>
       'Rebuild any affected actions only from observed route-specific elements',
     );
     expect(studio).toContain('Actualizar acciones');
-    expect(studio).toContain('Agregar una escena');
+    expect(studio).toContain("aria-label={addingScene ? 'Cerrar nueva escena' : 'Agregar escena'}");
+    expect(studio).toContain('<Plus size={22} />');
     expect(studio).toContain('removeScene(draft, i)');
     expect(core).toContain("'analysis/showcase-guide.json'");
   }));

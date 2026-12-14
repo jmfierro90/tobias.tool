@@ -29,6 +29,7 @@ import {
   LoaderCircle,
   LogIn,
   Play,
+  Plus,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -1269,6 +1270,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
   const [clock, setClock] = useState(Date.now());
   const [draft, setDraft] = useState<Storyboard | null>(null);
   const [newScenePrompt, setNewScenePrompt] = useState('');
+  const [addingScene, setAddingScene] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -1304,6 +1306,7 @@ function RunView({ id, again }: { id: string; again: () => void }) {
       onSuccess: ({ storyboard }) => {
         setDraft(storyboard);
         setNewScenePrompt('');
+        setAddingScene(false);
         void client.invalidateQueries({ queryKey: ['run', id] });
       },
     });
@@ -1534,37 +1537,51 @@ function RunView({ id, again }: { id: string; again: () => void }) {
                 </article>
               ))}
             </div>
-            <div className="scene-add">
-              <div>
-                <b>Agregar una escena</b>
-                <small>
-                  Describí qué parte de la guía o del producto querés incorporar. tobIAs generará
-                  únicamente acciones verificables.
-                </small>
-              </div>
-              <textarea
-                value={newScenePrompt}
-                onChange={(event) => setNewScenePrompt(event.target.value)}
-                placeholder="Ejemplo: agregá una escena que muestre la apertura del cajón y deje visibles los proyectos actuales."
-              />
+            <div className="scene-add-control">
               <button
                 type="button"
-                className="primary"
-                disabled={redraft.isPending || newScenePrompt.trim().length < 3}
-                onClick={() =>
-                  redraft.mutate(
-                    `Add one new executable scene following this direction: ${newScenePrompt}. Preserve every existing scene exactly.`,
-                  )
-                }
+                className={`scene-add-trigger ${addingScene ? 'active' : ''}`}
+                aria-label={addingScene ? 'Cerrar nueva escena' : 'Agregar escena'}
+                aria-expanded={addingScene}
+                onClick={() => setAddingScene((open) => !open)}
               >
-                {redraft.isPending ? (
-                  <LoaderCircle className="spin" size={16} />
-                ) : (
-                  <Clapperboard size={16} />
-                )}
-                Generar escena
+                {addingScene ? <X size={22} /> : <Plus size={22} />}
               </button>
             </div>
+            <Presence show={addingScene} className="scene-add-presence">
+              <div className="scene-add">
+                <div>
+                  <b>Nueva escena</b>
+                  <small>
+                    Describí qué parte de la guía o del producto querés incorporar. tobIAs generará
+                    únicamente acciones verificables.
+                  </small>
+                </div>
+                <textarea
+                  value={newScenePrompt}
+                  onChange={(event) => setNewScenePrompt(event.target.value)}
+                  placeholder="Ejemplo: mostrá la apertura del cajón y dejá visibles los proyectos actuales."
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={redraft.isPending || newScenePrompt.trim().length < 3}
+                  onClick={() =>
+                    redraft.mutate(
+                      `Add one new executable scene following this direction: ${newScenePrompt}. Preserve every existing scene exactly.`,
+                    )
+                  }
+                >
+                  {redraft.isPending ? (
+                    <LoaderCircle className="spin" size={16} />
+                  ) : (
+                    <Clapperboard size={16} />
+                  )}
+                  Generar escena
+                </button>
+              </div>
+            </Presence>
             <ErrorNotice error={redraft.error} context="actualizar la propuesta" />
             <div className="approval">
               <button
