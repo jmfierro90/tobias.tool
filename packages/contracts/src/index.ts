@@ -84,6 +84,7 @@ export const ProductProfile = z.object({
   sourceEvidence: z.array(z.object({ file: z.string(), excerpt: z.string().max(3000) })).max(16),
 });
 export const InteractiveElement = z.object({
+  route: z.string().startsWith('/'),
   tag: z.string(),
   text: z.string(),
   role: z.string().nullable(),
@@ -94,6 +95,7 @@ export const ApplicationMap = z.object({
   url: z.string().url(),
   title: z.string(),
   routes: z.array(z.string()),
+  inspectedRoutes: z.array(z.string().startsWith('/')),
   elements: z.array(InteractiveElement),
   screenshot: z.string(),
   warnings: z.array(z.string()),

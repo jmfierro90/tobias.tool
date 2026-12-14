@@ -95,6 +95,16 @@ describe('showcase guide proposal feedback', () =>
     expect(api).toContain('job.repositoryReference = await describeRepository(repo, parsed.data)');
     expect(api).toContain("'rev-parse', '--short=8', 'HEAD'");
   }));
+describe('guide-directed application exploration', () =>
+  it('inspects guide routes and keeps route-specific interactive evidence', () => {
+    const core = readFileSync('packages/core/src/index.ts', 'utf8');
+    const explorer = readFileSync('packages/browser-explorer/src/index.ts', 'utf8');
+    const contracts = readFileSync('packages/contracts/src/index.ts', 'utf8');
+    expect(core).toContain('showcaseGuide?.highlights.map((highlight) => highlight.route)');
+    expect(explorer).toContain('const requestedRoutes = uniqueRoutes');
+    expect(explorer).toContain('return elements.map((element) => ({ route, ...element }))');
+    expect(contracts).toContain('inspectedRoutes: z.array');
+  }));
 describe('application branding', () =>
   it('uses the header logo for web and generated Windows icons', () => {
     const icon = 'build/tobias.ico';

@@ -80,7 +80,11 @@ export async function runPipeline(
     const profile = await analyzeRepository(repo);
     await writeJson(path.join(output, 'analysis/product-profile.json'), profile);
     await emit('EXPLORING_APPLICATION', 'Inspecting the live application');
-    const application = await exploreApplication(app.href, path.join(output, 'analysis'));
+    const application = await exploreApplication(
+      app.href,
+      path.join(output, 'analysis'),
+      showcaseGuide?.highlights.map((highlight) => highlight.route) ?? [],
+    );
     await writeJson(path.join(output, 'analysis/application-map.json'), application);
     await emit(
       'GENERATING_STORYBOARD',
