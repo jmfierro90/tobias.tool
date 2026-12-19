@@ -232,16 +232,38 @@ function App() {
     const githubError = params.get('githubError');
     if (githubError) setNotice(`GitHub no pudo conectarse: ${githubError}`);
     if (source) {
-      setNotice(
-        source === 'chatgpt'
-          ? 'ChatGPT quedó conectado y autorizado.'
-          : source === 'github'
+      if (source === 'chatgpt') {
+        setNotice('Confirmando la conexión con ChatGPT…');
+        void (async () => {
+          await qc.cancelQueries({ queryKey: ['chatgpt'] });
+          try {
+            const verified = await json<ChatGPTState>(
+              `/api/chatgpt/status?afterOAuth=${Date.now()}`,
+            );
+            qc.setQueryData<ChatGPTState>(['chatgpt'], verified);
+            setNotice(
+              verified.sharing
+                ? 'ChatGPT quedó conectado y autorizado.'
+                : 'ChatGPT se conectó, pero falta autorizar el uso del plan.',
+            );
+          } catch (error) {
+            setNotice(
+              error instanceof Error
+                ? `No pudimos confirmar ChatGPT: ${error.message}`
+                : 'No pudimos confirmar la conexión con ChatGPT.',
+            );
+          }
+        })();
+      } else {
+        setNotice(
+          source === 'github'
             ? 'GitHub quedó conectado. Ya podés elegir los repositorios autorizados.'
             : 'Proveedor conectado correctamente.',
-      );
+        );
+      }
       history.replaceState({}, '', location.pathname);
       qc.invalidateQueries({ queryKey: ['providers'] });
-      qc.invalidateQueries({ queryKey: ['chatgpt'] });
+      if (source !== 'chatgpt') qc.invalidateQueries({ queryKey: ['chatgpt'] });
       qc.invalidateQueries({ queryKey: ['github-status'] });
       qc.invalidateQueries({ queryKey: ['github-repositories'] });
     }

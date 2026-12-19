@@ -334,6 +334,13 @@ describe('hosted Studio API boundary', () =>
     expect(studio).toContain('Esta instalación web no incluye el servicio local de tobIAs');
     expect(studio).not.toContain('data = { error: raw.slice(0, 500) }');
   }));
+describe('ChatGPT OAuth synchronization', () =>
+  it('cancels stale status work and installs the verified callback state', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain("await qc.cancelQueries({ queryKey: ['chatgpt'] })");
+    expect(studio).toContain('/api/chatgpt/status?afterOAuth=');
+    expect(studio).toContain("qc.setQueryData<ChatGPTState>(['chatgpt'], verified)");
+  }));
 describe('failed run presentation', () =>
   it('shows one diagnostic error card instead of a redundant generic status card', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
