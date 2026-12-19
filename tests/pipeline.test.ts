@@ -328,6 +328,12 @@ describe('studio development lifecycle', () =>
     expect(pkg.scripts.studio).toContain('tsx watch apps/api/src/index.ts');
     expect(pkg.scripts['studio:once']).toContain('tsx apps/api/src/index.ts');
   }));
+describe('hosted Studio API boundary', () =>
+  it('rejects an HTML fallback instead of treating it as API data', () => {
+    const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');
+    expect(studio).toContain('Esta instalación web no incluye el servicio local de tobIAs');
+    expect(studio).not.toContain('data = { error: raw.slice(0, 500) }');
+  }));
 describe('failed run presentation', () =>
   it('shows one diagnostic error card instead of a redundant generic status card', () => {
     const studio = readFileSync('apps/studio/src/main.tsx', 'utf8');

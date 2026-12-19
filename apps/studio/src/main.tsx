@@ -2008,11 +2008,17 @@ async function json<T = unknown>(url: string, init?: RequestInit): Promise<T> {
     );
   }
   const raw = await r.text();
-  let data: Record<string, unknown> = {};
+  let data: Record<string, unknown>;
   try {
     data = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
   } catch {
-    data = { error: raw.slice(0, 500) };
+    throw new ApiRequestError(
+      r.ok
+        ? 'Esta instalación web no incluye el servicio local de tobIAs. Abrí Studio desde la aplicación de escritorio o ejecutá `pnpm studio`.'
+        : `El servicio devolvió una respuesta no válida (HTTP ${r.status}).`,
+      r.status,
+      url,
+    );
   }
   if (!r.ok) {
     const detail = String(data.message ?? data.error ?? '').trim();
